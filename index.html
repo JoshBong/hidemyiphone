@@ -1,0 +1,800 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hidemyiphone</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css"
+      integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="">
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"
+        integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin=""></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"
+        integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin=""></script>
+<style>
+  :root {
+    --ink: #1d1d1f; --muted: #6e6e73; --line: rgba(0,0,0,.08);
+    --card: rgba(255,255,255,.86); --accent: #0a84ff; --ok: #30d158; --warn: #ff9f0a; --off: #aeaeb2;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  #map { position: fixed; inset: 0; }
+  .leaflet-container { background: #f3f1ec; }
+
+  .panel {
+    position: fixed; top: 16px; left: 16px; z-index: 1000; width: 320px; max-height: calc(100% - 32px);
+    display: flex; flex-direction: column; overflow: hidden;
+    background: var(--card); backdrop-filter: blur(24px) saturate(1.6); -webkit-backdrop-filter: blur(24px) saturate(1.6);
+    border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,.18), 0 0 0 .5px var(--line);
+  }
+  .head { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+  .title { font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+  .status { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: var(--muted); font-size: 13px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--off); flex: none; }
+  .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.idle { background: var(--accent); }
+
+  .body { padding: 12px 16px 16px; overflow-y: auto; display: grid; gap: 14px; }
+  .search input {
+    width: 100%; padding: 9px 12px; border-radius: 10px; border: 0; outline: 0;
+    background: rgba(118,118,128,.12); font: inherit; color: inherit;
+  }
+  .search input:focus { box-shadow: 0 0 0 3px rgba(10,132,255,.3); }
+  .results { margin-top: 6px; display: grid; }
+  .label { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+  .row {
+    display: block; width: 100%; text-align: left; padding: 8px 10px; border: 0; border-radius: 8px;
+    background: none; font: inherit; color: inherit; cursor: pointer;
+  }
+  .row:hover { background: rgba(118,118,128,.12); }
+  .row small { display: block; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  .now { padding: 10px 12px; border-radius: 10px; background: rgba(118,118,128,.08); font-variant-numeric: tabular-nums; }
+  .now b { display: block; font-weight: 600; }
+  .now span { color: var(--muted); font-size: 13px; }
+
+  button.real {
+    width: 100%; padding: 10px; border: 0; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer;
+    background: var(--ink); color: #fff;
+  }
+  button.real:disabled { opacity: .35; cursor: default; }
+  .hint { color: var(--muted); font-size: 12.5px; }
+  .error { display: none; position: relative; padding: 10px 30px 10px 12px; border-radius: 10px; background: rgba(255,69,58,.1); color: #c4271d; font-size: 13px; }
+  .error.show { display: block; }
+  .error button { position: absolute; top: 4px; right: 4px; border: 0; background: none; color: inherit; font-size: 16px; cursor: pointer; opacity: .7; }
+  [hidden] { display: none !important; }
+
+  .save-btn { display: block; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+  .save-form { display: flex; gap: 6px; margin-top: 8px; }
+  .save-form input { flex: 1; min-width: 0; padding: 7px 10px; border: 0; border-radius: 8px; outline: 0; background: rgba(118,118,128,.16); font: inherit; color: inherit; }
+  .save-form input:focus { box-shadow: 0 0 0 3px rgba(10,132,255,.3); }
+  .save-form button { padding: 0 12px; border: 0; border-radius: 8px; background: var(--accent); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+  .place { display: flex; align-items: center; }
+  .place .row { flex: 1; min-width: 0; }
+  .place .act { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--muted); font-size: 14px; cursor: pointer; opacity: .55; }
+  .place .act:hover, .place .act:focus { opacity: 1; background: rgba(118,118,128,.14); }
+  .place .act.del { font-size: 17px; }
+  .place form { flex: 1; display: flex; gap: 6px; padding: 3px 0; }
+  .place form input { flex: 1; min-width: 0; padding: 6px 9px; border: 0; border-radius: 8px; outline: 0; background: rgba(118,118,128,.16); font: inherit; color: inherit; box-shadow: 0 0 0 3px rgba(10,132,255,.3); }
+  .empty { color: var(--muted); font-size: 12.5px; padding: 4px 2px 0; }
+  .count { float: right; font-weight: 500; letter-spacing: 0; text-transform: none; }
+  .save-btn:disabled { color: var(--muted); cursor: default; font-weight: 500; }
+  .tip { padding: 10px 12px; border-radius: 10px; background: rgba(10,132,255,.1); font-size: 13px; line-height: 1.45; }
+  .tip b:first-child { display: block; margin-bottom: 2px; }
+  .tip button { display: block; margin-top: 8px; padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; cursor: pointer; }
+  .gate-card .btn-ghost { margin-top: 18px; padding: 8px 16px; border: 0; border-radius: 10px; background: rgba(118,118,128,.16); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+
+  /* Setup gate: covers everything until the phone is ready */
+  .gate {
+    position: fixed; inset: 0; z-index: 2000; display: none; place-items: center; padding: 24px;
+    background: rgba(245,245,247,.72); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  }
+  .gate.show { display: grid; }
+  .gate-card { max-width: 380px; text-align: center; }
+  .gate-card svg { width: 64px; height: 64px; color: var(--muted); margin-bottom: 18px; }
+  .gate-card.waiting svg { animation: bob 2.4s ease-in-out infinite; }
+  .gate-card h1 { margin: 0 0 8px; font-size: 24px; font-weight: 650; letter-spacing: -.02em; }
+  .gate-card p { margin: 0; color: var(--muted); font-size: 15px; }
+  .gate-card ol { text-align: left; color: var(--muted); font-size: 14.5px; margin: 14px 0 0; padding-left: 20px; }
+  .gate-card li { margin: 4px 0; }
+  .gate-card code { font: 13px ui-monospace, Menlo, monospace; background: rgba(118,118,128,.14); padding: 2px 6px; border-radius: 6px; }
+  @keyframes bob { 50% { transform: translateY(-6px); } }
+  .gate-card.wide { max-width: 860px; }
+  .gate-note { margin-top: 18px !important; font-size: 13.5px !important; }
+
+  /* Developer Mode walkthrough: drawn iPhone screens */
+  .steps { display: flex; gap: 22px; justify-content: center; flex-wrap: wrap; margin-top: 22px; counter-reset: step; }
+  .step { width: 172px; display: grid; gap: 12px; justify-items: center; }
+  .step-cap { font-size: 13.5px; color: var(--ink); line-height: 1.35; text-align: center; }
+  .step-cap::before {
+    counter-increment: step; content: counter(step); display: inline-grid; place-items: center;
+    width: 20px; height: 20px; margin-right: 6px; border-radius: 50%; background: var(--accent); color: #fff;
+    font-size: 12px; font-weight: 700; vertical-align: 1px;
+  }
+  .phone { width: 150px; height: 300px; padding: 6px; border-radius: 30px; background: #1c1c1e; box-shadow: 0 12px 30px rgba(0,0,0,.25), inset 0 0 0 1.5px #3a3a3c; }
+  .scr {
+    position: relative; height: 100%; overflow: hidden; border-radius: 24px; background: #f2f2f7;
+    padding: 26px 8px 8px; text-align: left; color: #000; font-size: 8.5px; line-height: 1.2;
+  }
+  .scr::before { content: ""; position: absolute; top: 7px; left: 50%; width: 44px; height: 13px; margin-left: -22px; border-radius: 8px; background: #1c1c1e; z-index: 3; }
+  .back { color: #0a84ff; font-size: 8.5px; margin: 0 2px 2px; }
+  .ttl { font-size: 15px; font-weight: 700; margin: 2px 4px 8px; letter-spacing: -.01em; }
+  .sec { font-size: 6.5px; color: #6c6c70; text-transform: uppercase; margin: 6px 6px 3px; }
+  .grp { background: #fff; border-radius: 8px; margin-bottom: 7px; }
+  .r { display: flex; align-items: center; gap: 6px; padding: 5.5px 6px; border-bottom: .5px solid #e5e5ea; white-space: nowrap; }
+  .r:last-child { border-bottom: 0; }
+  .r i { width: 12px; height: 12px; border-radius: 3px; flex: none; }
+  .r .v { margin-left: auto; color: #8e8e93; }
+  .r .v::after { content: " ›"; color: #c4c4c7; }
+  .hl { position: relative; z-index: 2; border-radius: 6px; box-shadow: 0 0 0 2px #0a84ff; animation: ring 1.6s ease-in-out infinite; background: #fff; }
+  @keyframes ring { 50% { box-shadow: 0 0 0 4px rgba(10,132,255,.45); } }
+  .sw { margin-left: auto; width: 22px; height: 13px; border-radius: 7px; background: #34c759; position: relative; }
+  .sw::after { content: ""; position: absolute; top: 1.5px; right: 1.5px; width: 10px; height: 10px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.3); }
+  .dim::after { content: ""; position: absolute; inset: 0; background: rgba(0,0,0,.28); z-index: 1; }
+  .home { background: linear-gradient(160deg, #5b8def, #a77bd8 60%, #f0a17a); }
+  .alert {
+    position: absolute; left: 14px; right: 14px; top: 38%; z-index: 2; overflow: hidden;
+    border-radius: 11px; background: rgba(242,242,247,.97); text-align: center; box-shadow: 0 6px 24px rgba(0,0,0,.3);
+  }
+  .alert b { display: block; padding: 10px 8px 3px; font-size: 9.5px; }
+  .alert p { margin: 0; padding: 0 9px 9px; font-size: 7.5px; color: #3c3c43; }
+  .alert .btns { display: flex; border-top: .5px solid #c6c6c8; }
+  .alert .btns span { flex: 1; padding: 7px 4px; color: #0a84ff; font-size: 9px; }
+  .alert .btns span + span { border-left: .5px solid #c6c6c8; }
+  .alert .btns .hl { font-weight: 700; border-radius: 0 0 9px 0; }
+
+  .pin { position: relative; width: 22px; height: 22px; }
+  .pin::before { content: ""; position: absolute; inset: 0; border-radius: 50%; background: var(--ok); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+  .pin.fake::before { background: var(--accent); }
+  .pin.fake::after { content: ""; position: absolute; inset: -14px; border-radius: 50%; background: rgba(10,132,255,.25); animation: pulse 2s ease-out infinite; z-index: -1; }
+  .pin.pending::before { background: var(--warn); }
+  @keyframes pulse { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #f5f5f7; --muted: #98989d; --line: rgba(255,255,255,.1); --card: rgba(30,30,32,.82); }
+    button.real { background: #f5f5f7; color: #1d1d1f; }
+    .leaflet-container { background: #323b50; }
+    .error { color: #ff6961; }
+    .gate { background: rgba(20,20,22,.7); }
+  }
+  @media (max-width: 520px) {
+    .panel { top: auto; bottom: 0; left: 0; width: 100%; max-height: 55%; border-radius: 16px 16px 0 0; }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<div class="gate show" id="gate">
+  <div class="gate-card waiting" id="gateCard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10.5 18.5h3"/>
+    </svg>
+    <h1 id="gateTitle">Plug in your iPhone</h1>
+    <div id="gateBody"><p>Connect it to this computer with a cable and unlock it.</p></div>
+    <p class="gate-note" id="gateExtra"></p>
+  </div>
+</div>
+
+<div class="panel">
+  <div class="head">
+    <div class="title">hidemyiphone</div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Looking for your phone…</span></div>
+  </div>
+  <div class="body">
+    <div class="error" id="error"></div>
+
+    <div class="now">
+      <b id="nowTitle">Real location</b>
+      <span id="nowSub">Finding your phone…</span>
+      <button class="save-btn" id="saveBtn" hidden>☆ Save this spot</button>
+      <form class="save-form" id="saveForm" hidden>
+        <input id="saveName" placeholder="Name this spot" maxlength="40" autocomplete="off">
+        <button type="submit">Save</button>
+      </form>
+    </div>
+
+    <div class="search">
+      <input id="q" type="search" placeholder="Search, or paste coordinates" autocomplete="off">
+      <div class="results" id="results"></div>
+    </div>
+
+    <div class="tip" id="fmTip" hidden>
+      <b>Friends still see your old spot?</b>
+      Find My shares your location from one device only. On this iPhone, open
+      <b>Find My › Me</b>. If <b>From</b> names another device, tap <b>Use This iPhone as My Location</b>.
+      Updates can take a few minutes.
+      <button id="fmTipOk">Got it</button>
+    </div>
+
+    <div>
+      <div class="label">Saved spots <span class="count" id="count"></span></div>
+      <div id="places"></div>
+      <div class="empty" id="placesHint">Save up to 5. ✎ renames a spot, × removes it.</div>
+    </div>
+
+    <button class="real" id="real" disabled>Back to real location</button>
+    <div class="hint">Drag your phone's pin, click the map, or pick a place. For an exact spot, paste an address, coordinates or a Google Maps link into the search box. Set it up by cable, then unplug if you like: it keeps going over Wi‑Fi while your iPhone is on the same Wi‑Fi and this computer stays awake.</div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// The map libraries come from the internet. Without them nothing below can run, so say so plainly.
+if (!window.L) {
+  $('gateTitle').textContent = 'Can’t load the map';
+  $('gateBody').innerHTML = '<p>hidemyiphone needs internet on this computer to load its map. Connect, then reload this page.</p>';
+  throw new Error('Leaflet failed to load');
+}
+
+// One world, no sideways repeats, no zooming out past it: the GL map layer glitches outside those bounds.
+const map = L.map('map', {
+  zoomControl: false, minZoom: 2, maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1,
+}).setView([30, 0], 3);
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+// Basemap: OpenFreeMap vector tiles recolored to an Apple Maps palette (follows system light/dark).
+// If the vector map can't load (no WebGL, blocked tiles), fall back to Esri's muted gray raster map.
+const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+map.setMaxZoom(19);
+
+const APPLE = dark ? {
+  land: '#323b50', resid: '#363f56', area: '#3a4359', water: '#1f2b6b', park: '#2c5644',
+  bldg: '#434d66', bldgLine: '#4f5a75', minor: '#556079', major: '#6e7895', roadCase: '#2b3244',
+  hwy: '#8c87a0', hwyCase: '#2b3244', rail: '#4a5370', boundary: '#6b7390',
+  text: '#e8eaf2', poiText: '#b9c0d6', waterText: '#8ea6ff', halo: 'rgba(25,30,45,.85)',
+} : {
+  land: '#f3f1ec', resid: '#efede7', area: '#ebe8e1', water: '#a6d1f5', park: '#cbe6b8',
+  bldg: '#e5e2da', bldgLine: '#d9d5cc', minor: '#ffffff', major: '#ffffff', roadCase: '#ddd8cf',
+  hwy: '#ffd98e', hwyCase: '#e6b866', rail: '#cfcbc3', boundary: '#b3b0aa',
+  text: '#3a3a3c', poiText: '#6e6e73', waterText: '#3f78c2', halo: 'rgba(255,255,255,.9)',
+};
+
+function appleize(ml) {
+  const set = (id, k, v) => { try { ml.setPaintProperty(id, k, v); } catch {} };
+  const hide = id => { try { ml.setLayoutProperty(id, 'visibility', 'none'); } catch {} };
+  const P = APPLE;
+  for (const { id, type } of ml.getStyle().layers) {
+    if (id === 'background') set(id, 'background-color', P.land);
+    // Hidden for an Apple-calm look: 3D blocks, one-way arrows, and the dense bus/shop icon layers.
+    else if (['natural_earth', 'building-3d', 'road_area_pattern', 'poi_transit', 'poi_r20', 'poi_r7'].includes(id)
+             || id.startsWith('road_one_way') || /shield/.test(id)) hide(id);
+    else if (id === 'water') set(id, 'fill-color', P.water);
+    else if (id.startsWith('waterway')) set(id, 'line-color', P.water);
+    else if (id === 'park_outline') set(id, 'line-color', P.park);
+    else if (type === 'fill' && /park|grass|wood|wetland|pitch|track|cemetery/.test(id)) { set(id, 'fill-color', P.park); set(id, 'fill-opacity', 1); }
+    else if (id === 'landuse_residential') set(id, 'fill-color', P.resid);
+    else if (type === 'fill' && /hospital|school|ice|sand|aeroway/.test(id)) set(id, 'fill-color', P.area);
+    else if (id === 'building') { set(id, 'fill-color', P.bldg); set(id, 'fill-outline-color', P.bldgLine); }
+    else if (type === 'line' && /rail/.test(id)) set(id, 'line-color', P.rail);
+    else if (type === 'line' && /casing/.test(id)) set(id, 'line-color', /motorway/.test(id) ? P.hwyCase : P.roadCase);
+    else if (type === 'line' && /motorway/.test(id)) set(id, 'line-color', P.hwy);
+    else if (type === 'line' && /trunk|primary|secondary|tertiary|link/.test(id)) set(id, 'line-color', P.major);
+    else if (type === 'line' && /minor|street|service|path|pedestrian|aeroway/.test(id)) set(id, 'line-color', P.minor);
+    else if (type === 'line' && /boundary/.test(id)) set(id, 'line-color', P.boundary);
+    else if (type === 'symbol') {
+      set(id, 'text-color', /water/.test(id) ? P.waterText : /^poi|airport|highway-name/.test(id) ? P.poiText : P.text);
+      set(id, 'text-halo-color', P.halo);
+    }
+  }
+}
+
+function useFallbackMap() {
+  const esri = name => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${dark ? 'Dark' : 'Light'}_Gray_${name}/MapServer/tile/{z}/{y}/{x}`;
+  L.tileLayer(esri('Base'), { maxNativeZoom: 16, maxZoom: 19, attribution: 'Esri, HERE, Garmin, &copy; OpenStreetMap contributors' }).addTo(map);
+  L.tileLayer(esri('Reference'), { maxNativeZoom: 16, maxZoom: 19, pane: 'shadowPane' }).addTo(map);
+}
+
+(function loadAppleMap() {
+  if (!window.maplibregl || !L.maplibreGL) return useFallbackMap();
+  let gl;
+  try {
+    gl = L.maplibreGL({
+      style: 'https://tiles.openfreemap.org/styles/liberty',
+      padding: 0.5,  // draw extra map around the view so panning/zooming doesn't show blank edges
+      attribution: '<a href="https://openfreemap.org">OpenFreeMap</a> &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(map);
+  } catch { return useFallbackMap(); }
+  const ml = gl.getMaplibreMap();
+  let styled = false, gotTile = false;
+  // Recolor as soon as the style is usable; several events can be "first" depending on load order.
+  const tryStyle = () => { if (!styled && ml.getStyle()?.layers?.length) { styled = true; appleize(ml); } };
+  ['style.load', 'styledata', 'load', 'idle'].forEach(ev => ml.on(ev, tryStyle));
+  // "idle" also fires when every tile failed, so only a real vector tile arriving counts as working.
+  ml.on('data', e => { if (e.dataType === 'source' && e.sourceId === 'openmaptiles' && e.tile) gotTile = true; });
+  setTimeout(() => {
+    if (gotTile) return;
+    console.warn('hidemyiphone: vector map did not load, using the gray fallback map');
+    map.removeLayer(gl);
+    useFallbackMap();
+  }, 12000);
+})();
+
+// One pin = your phone. Green at its real spot, blue (pulsing) when faked.
+const icon = L.divIcon({ className: '', html: '<div class="pin"></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
+let marker = null, realLoc = null, locating = false, lastLabel = null, state = {};
+let dragging = false;  // while you hold the pin, status updates must not yank it back
+let centered = false;  // the map jumps to your faked spot once, then leaves the view to you
+
+function pinClass(cls) {
+  const el = marker?.getElement()?.querySelector('.pin');
+  if (el) el.className = 'pin ' + cls;
+}
+function placeMarker(lat, lon, cls) {
+  if (dragging) return;
+  if (!marker) {
+    marker = L.marker([lat, lon], { draggable: true, icon }).addTo(map);
+    marker.on('dragstart', () => { dragging = true; });
+    marker.on('dragend', () => { dragging = false; const p = marker.getLatLng(); lastLabel = null; send(p.lat, p.lng); });
+  } else marker.setLatLng([lat, lon]);
+  pinClass(cls);
+}
+function removeMarker() {
+  if (marker && !dragging) { map.removeLayer(marker); marker = null; }
+}
+
+// The phone is plugged into this computer, so this computer's location is the phone's real location.
+function locateReal() {
+  if (realLoc || locating || !navigator.geolocation) return;
+  locating = true;
+  navigator.geolocation.getCurrentPosition(p => {
+    locating = false;
+    realLoc = [p.coords.latitude, p.coords.longitude];
+    if (!state.spoofing) { placeMarker(...realLoc, ''); map.flyTo(realLoc, 15, { duration: 1.2 }); renderNow(); }
+  }, () => { locating = false; realLoc = 'denied'; renderNow(); }, { enableHighAccuracy: true, timeout: 10000 });
+}
+
+// Only one request in flight; if you keep moving, the latest spot wins.
+let inFlight = false, queued = null;
+// A move that failed because the phone was locked; retried every few seconds until it's unlocked.
+let lockedMove = null, lockedUntil = 0, lockedTimer = null;
+
+async function send(lat, lon) {
+  placeMarker(lat, lon, 'fake pending');
+  if (inFlight) { queued = [lat, lon]; return; }
+  inFlight = true;
+  setStatus('warn', state.spoofing ? 'Moving your phone…' : 'Connecting to your phone… (first move takes a bit)');
+  try {
+    const s = await api('/api/set', { lat, lon }, 200000);  // the first connect can take a couple of minutes
+    stopLockedRetry();
+    showError('');
+    render(s);
+  } catch (e) {
+    if (e.code === 'locked') waitForUnlock(lat, lon);
+    else { stopLockedRetry(); showError(e.message); }
+    refresh(true);
+  } finally {
+    inFlight = false;
+    if (queued) { const [a, b] = queued; queued = null; send(a, b); }
+  }
+}
+
+function waitForUnlock(lat, lon) {
+  lockedMove = [lat, lon];
+  if (!lockedUntil) lockedUntil = Date.now() + 120000;
+  gate('locked');
+  clearTimeout(lockedTimer);
+  lockedTimer = setTimeout(() => {
+    if (!lockedMove) return;
+    if (Date.now() > lockedUntil) {
+      stopLockedRetry();
+      showError('Your iPhone stayed locked, so its location didn’t change. Unlock it and pick the spot again.');
+      refresh(true);
+      return;
+    }
+    send(...lockedMove);
+  }, 3000);
+}
+function stopLockedRetry() {
+  lockedMove = null; lockedUntil = 0; clearTimeout(lockedTimer);
+  if ($('gateBody').dataset.key === 'locked') gate(null);
+}
+
+// code 'offline' = the server didn't answer at all; anything else = it answered with an error.
+async function api(path, body, timeoutMs = 15000) {
+  let r;
+  try {
+    r = await fetch(path, {
+      ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    throw Object.assign(new Error('Can’t reach hidemyiphone on this computer. Is it still running?'), { code: 'offline' });
+  }
+  let data = {};
+  try { data = await r.json(); } catch {}
+  if (!r.ok) throw Object.assign(new Error(data.error || 'Something went wrong.'), { code: data.code || 'server' });
+  return data;
+}
+
+function setStatus(kind, text) { $('dot').className = 'dot ' + kind; $('statusText').textContent = text; }
+// Errors stay up until the next thing works, or you close them.
+function showError(msg) {
+  $('error').classList.toggle('show', !!msg);
+  $('error').innerHTML = '';
+  if (!msg) return;
+  $('error').append(msg);
+  const x = document.createElement('button');
+  x.textContent = '×'; x.title = 'Dismiss'; x.onclick = () => showError('');
+  $('error').append(x);
+}
+
+const GATES = {
+  unplugged: ['Plug in your iPhone', '<p>Connect it to this computer with a cable and unlock it.</p>', true],
+  trust: ['Tap Trust on your iPhone', '<p>Unlock it, tap <b>Trust</b>, and enter your passcode.</p>', true],
+  retrust: ['Your iPhone said Don’t Trust', '<p>Unplug it, plug it back in, and tap <b>Trust</b> this time.</p>', true],
+  developer_mode: ['Turn on Developer Mode', `
+    <p>One-time setup on your iPhone. It takes about a minute, and it stays on after that.</p>
+    <div class="steps">
+      <div class="step">
+        <div class="phone"><div class="scr">
+          <div class="ttl">Settings</div>
+          <div class="grp">
+            <div class="r"><i style="background:#8e8e93"></i>General<span class="v"></span></div>
+            <div class="r"><i style="background:#0a84ff"></i>Accessibility<span class="v"></span></div>
+            <div class="r"><i style="background:#5ac8fa"></i>Wallpaper<span class="v"></span></div>
+          </div>
+          <div class="grp">
+            <div class="r"><i style="background:#ff3b30"></i>Notifications<span class="v"></span></div>
+            <div class="r"><i style="background:#5856d6"></i>Focus<span class="v"></span></div>
+            <div class="r hl"><i style="background:#007aff"></i>Privacy &amp; Security<span class="v"></span></div>
+            <div class="r"><i style="background:#34c759"></i>Battery<span class="v"></span></div>
+          </div>
+          <div class="grp">
+            <div class="r"><i style="background:#ff9500"></i>Passwords<span class="v"></span></div>
+          </div>
+        </div></div>
+        <div class="step-cap">Open <b>Settings</b>, tap <b>Privacy &amp; Security</b></div>
+      </div>
+
+      <div class="step">
+        <div class="phone"><div class="scr">
+          <div class="back">‹ Settings</div>
+          <div class="ttl">Privacy &amp; Security</div>
+          <div class="grp">
+            <div class="r">Location Services<span class="v">On</span></div>
+            <div class="r">Tracking<span class="v"></span></div>
+            <div class="r">Contacts<span class="v"></span></div>
+            <div class="r">Photos<span class="v"></span></div>
+          </div>
+          <div class="sec">Security</div>
+          <div class="grp">
+            <div class="r hl">Developer Mode<span class="v">Off</span></div>
+            <div class="r">Lockdown Mode<span class="v">Off</span></div>
+          </div>
+        </div></div>
+        <div class="step-cap">Scroll to the bottom, tap <b>Developer Mode</b></div>
+      </div>
+
+      <div class="step">
+        <div class="phone"><div class="scr dim">
+          <div class="back">‹ Back</div>
+          <div class="ttl">Developer Mode</div>
+          <div class="grp"><div class="r">Developer Mode<span class="sw"></span></div></div>
+          <div class="alert">
+            <b>Restart to turn on Developer Mode</b>
+            <p>Your iPhone will restart.</p>
+            <div class="btns"><span>Cancel</span><span class="hl">Restart</span></div>
+          </div>
+        </div></div>
+        <div class="step-cap">Turn it on, then tap <b>Restart</b></div>
+      </div>
+
+      <div class="step">
+        <div class="phone"><div class="scr home dim">
+          <div class="alert">
+            <b>Turn On Developer Mode?</b>
+            <p>Enter your passcode next.</p>
+            <div class="btns"><span>Cancel</span><span class="hl">Turn On</span></div>
+          </div>
+        </div></div>
+        <div class="step-cap">After it restarts, unlock, tap <b>Turn On</b>, enter your passcode</div>
+      </div>
+    </div>
+    <p class="gate-note">Don’t see Developer Mode? Keep the phone plugged in, then close and reopen Settings. hidemyiphone just made it show up.
+      This page moves on by itself once it’s on.</p>`, false, true],
+  locked: ['Unlock your iPhone', `<p>iOS only lets hidemyiphone connect while the phone is unlocked. It’s always locked right after a restart.</p>
+      <p style="margin-top:8px">Unlock it and leave it on the home screen for a few seconds. Your move goes through automatically.</p>
+      <button class="btn-ghost" onclick="stopLockedRetry(); refresh(true)">Cancel</button>`, true],
+  wifi_lost: ['Reconnecting to your iPhone', `<p>The cable’s out, so hidemyiphone is looking for your iPhone on Wi‑Fi.
+      Keep it on the same Wi‑Fi as this computer, or plug it back in.</p>
+      <p style="margin-top:8px;font-size:13px">Your fake spot is remembered and goes back on as soon as it reconnects.
+      Until then your iPhone may drift back to its real location.</p>
+      <button class="btn-ghost" onclick="stopFaking()">Stop faking</button>`, true],
+  server: ['hidemyiphone isn’t running', '<p>Start it again on this computer (<code>python hidemyiphone.py</code>). This page reconnects by itself.</p>', false],
+};
+function gate(key, extra) {
+  $('gate').classList.toggle('show', !!key);
+  if (!key) { $('gateBody').dataset.key = ''; return; }
+  const known = GATES[key];
+  const [title, body, waiting, wide] = known || ['Couldn’t talk to your iPhone', `<p>${esc(extra || 'Unplug it and plug it back in.')}</p>`, false];
+  $('gateTitle').textContent = title;
+  const bodyKey = known ? key : `${key}:${extra}`;
+  if ($('gateBody').dataset.key !== bodyKey) { $('gateBody').innerHTML = body; $('gateBody').dataset.key = bodyKey; }  // don't restart animations every poll
+  $('gateExtra').textContent = known && extra ? extra : '';  // e.g. why Wi‑Fi can't find the phone
+  $('gateCard').classList.toggle('waiting', waiting);
+  $('gateCard').classList.toggle('wide', !!wide);
+  $('gateCard').querySelector('svg').style.display = wide ? 'none' : '';
+}
+
+function renderNow() {
+  $('saveBtn').hidden = !state.spoofing || !$('saveForm').hidden;
+  if (!state.spoofing) $('saveForm').hidden = true;
+  const full = placesCount >= MAX_PLACES;
+  $('saveBtn').disabled = full;
+  $('saveBtn').textContent = full ? `${MAX_PLACES} of ${MAX_PLACES} saved. Remove one (×) to save this spot.` : '☆ Save this spot';
+  $('fmTip').hidden = !state.spoofing || localStorage.getItem('fmTipSeen') === '1';
+  if (state.spoofing) {
+    const { lat, lon } = state.location;
+    // After a reload the name is gone, so recognise a saved spot by its coordinates.
+    const saved = Object.entries(savedPlaces).find(([, [la, lo]]) => Math.abs(la - lat) < 1e-5 && Math.abs(lo - lon) < 1e-5);
+    $('nowTitle').textContent = lastLabel || saved?.[0] || 'Faked location';
+    $('nowSub').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+  } else {
+    $('nowTitle').textContent = 'Real location';
+    $('nowSub').textContent = Array.isArray(realLoc) ? 'Green pin. Drag it anywhere to move your phone.'
+      : realLoc === 'denied' ? 'Couldn’t get your location. Click the map to place your phone.'
+      : 'Finding your phone…';
+  }
+}
+
+function centerOnce(lat, lon) {
+  if (centered) return;
+  centered = true;
+  map.setView([lat, lon], 15);
+}
+
+function render(s) {
+  state = s;
+  const d = s.device || {};
+  const who = [d.name, d.ios && `iOS ${d.ios}`].filter(Boolean).join(' · ');
+  if (!s.plugged_in && s.connection === 'wifi-connecting') {
+    gate(null);
+    setStatus('warn', 'Cable unplugged · switching to Wi‑Fi…');
+    $('real').disabled = false;
+    if (s.wanted && !inFlight) { placeMarker(s.wanted.lat, s.wanted.lon, 'fake pending'); centerOnce(s.wanted.lat, s.wanted.lon); }
+    renderNow();
+    return;
+  }
+  if (!s.plugged_in && s.connection !== 'wifi') {
+    gate(s.wanted ? 'wifi_lost' : 'unplugged', s.wanted ? s.wifi_error : null);
+    setStatus('', s.wanted ? 'Lost your iPhone' : 'No phone plugged in');
+    if (!inFlight && !s.wanted) removeMarker();
+    if (!s.wanted) lastLabel = null;
+    return;
+  }
+  if (d.needs) { gate(d.needs, d.error); setStatus('warn', 'Phone needs setup'); return; }
+  gate(lockedMove ? 'locked' : null);
+
+  const via = s.connection === 'wifi' ? 'over Wi‑Fi' : 'by cable';
+  if (!s.spoofing && s.wanted && !inFlight) {
+    // A saved spot is being put back (after a restart or a replug).
+    setStatus('warn', s.wifi_error || 'Putting your fake spot back…');
+    placeMarker(s.wanted.lat, s.wanted.lon, 'fake pending');
+    centerOnce(s.wanted.lat, s.wanted.lon);
+    $('real').disabled = false;
+    renderNow();
+    return;
+  }
+  setStatus(s.spoofing ? 'ok' : 'idle', s.spoofing ? `Faking ${via} · ${who}` : `Connected ${via} · ${who}`);
+  $('real').disabled = !s.spoofing;
+
+  if (s.spoofing) {
+    if (!inFlight) placeMarker(s.location.lat, s.location.lon, 'fake');
+    centerOnce(s.location.lat, s.location.lon);
+  } else if (!inFlight) {
+    if (Array.isArray(realLoc)) placeMarker(...realLoc, '');
+    else { removeMarker(); locateReal(); }
+  }
+  renderNow();
+}
+
+let misses = 0;
+async function refresh(force) {
+  if (inFlight && !force) return;
+  try { render(await api('/api/status')); misses = 0; }
+  catch (e) {
+    if (e.code !== 'offline') return;  // the server answered with an error: keep what's on screen, try again next poll
+    if (++misses >= 2) { gate('server'); setStatus('', 'Server not running'); }  // one missed poll isn't "not running"
+  }
+}
+
+function go(lat, lon, label, zoom = 16) {
+  lastLabel = label;
+  map.setView([lat, lon], zoom);
+  send(lat, lon);
+}
+
+map.on('click', e => { if ((state.plugged_in || state.connection === 'wifi') && !state.device?.needs) { lastLabel = null; send(e.latlng.lat, e.latlng.lng); } });
+
+async function stopFaking() {
+  $('real').disabled = true;
+  setStatus('warn', 'Restoring real location…');
+  try {
+    lastLabel = null;
+    render(await api('/api/clear', {}, 30000));
+    if (Array.isArray(realLoc)) map.flyTo(realLoc, 15, { duration: 1 });
+  } catch (e) { showError(e.message); }
+}
+$('real').onclick = stopFaking;
+
+function row(title, sub, onClick) {
+  const b = document.createElement('button');
+  b.className = 'row';
+  b.textContent = title;
+  if (sub) { const s = document.createElement('small'); s.textContent = sub; b.appendChild(s); }
+  b.onclick = onClick;
+  return b;
+}
+
+// Pasted coordinates / Google Maps links go straight to that exact point.
+const num = '(-?\\d{1,3}(?:\\.\\d+)?)';
+function parseCoords(text) {
+  const t = text.trim();
+  const tries = [
+    /!3d(-?\d+(?:\.\d+)?)!4d(-?\d+(?:\.\d+)?)/,                       // Google Maps pin (most exact)
+    /[?&](?:q|query|ll|destination)=(-?\d+(?:\.\d+)?)(?:,|%2C)\s*(-?\d+(?:\.\d+)?)/i,
+    /@(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/,                          // Google Maps map center
+    new RegExp(`^\\(?\\s*${num}\\s*[,\\s]\\s*${num}\\s*\\)?$`),         // 40.758, -73.9855
+  ];
+  for (const re of tries) {
+    const m = t.match(re);
+    if (m) return valid(+m[1], +m[2]);
+  }
+  // 40°45'28.8"N 73°59'07.8"W
+  const dms = t.match(/(\d+)°\s*(\d+)['′]\s*([\d.]+)["″]?\s*([NS])[\s,]*(\d+)°\s*(\d+)['′]\s*([\d.]+)["″]?\s*([EW])/i);
+  if (dms) {
+    const deg = (d, m, s, h) => (+d + m / 60 + s / 3600) * (/[SW]/i.test(h) ? -1 : 1);
+    return valid(deg(dms[1], dms[2], dms[3], dms[4]), deg(dms[5], dms[6], dms[7], dms[8]));
+  }
+  return null;
+}
+function valid(lat, lon) { return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null; }
+const isShortMapsLink = t => /^https?:\/\/(maps\.app\.goo\.gl|goo\.gl\/maps)\//i.test(t.trim());
+
+function showExact(box, { lat, lon }, label = 'Exact coordinates') {
+  const pick = () => { box.textContent = ''; $('q').value = ''; firstHit = null; go(lat, lon, label === 'Exact coordinates' ? null : label, 17); };
+  box.textContent = '';
+  box.appendChild(row(`📍 ${lat.toFixed(6)}, ${lon.toFixed(6)}`, `${label}. Click or press Enter to go there.`, pick));
+  firstHit = pick;
+}
+
+// Place search via Photon (OpenStreetMap data, free, no key). Results show as you type; Enter picks the first.
+let searchTimer = null, searchSeq = 0, firstHit = null;
+async function search(text) {
+  const box = $('results');
+  const seq = ++searchSeq;
+  const exact = parseCoords(text);
+  if (exact) return showExact(box, exact);
+  if (isShortMapsLink(text)) {
+    box.textContent = 'Opening the Google Maps link…';
+    try {
+      const { url } = await api('/api/resolve-link', { url: text.trim() });
+      if (seq !== searchSeq) return;
+      const c = parseCoords(url);
+      if (c) return showExact(box, c, 'From your Google Maps link');
+      box.textContent = 'That link has no exact spot in it. In Google Maps, drop a pin and share that, or copy the coordinates.';
+    } catch (e) { if (seq === searchSeq) box.textContent = e.message; }
+    firstHit = null;
+    return;
+  }
+  if (text.length < 2) { box.textContent = ''; firstHit = null; return; }
+  box.textContent = 'Searching…';
+  try {
+    const c = map.getCenter();  // bias toward what's on screen
+    const r = await fetch(`https://photon.komoot.io/api/?limit=6&lat=${c.lat}&lon=${c.lng}&q=${encodeURIComponent(text)}`);
+    const { features = [] } = await r.json();
+    if (seq !== searchSeq) return;  // a newer search already started
+    box.textContent = features.length ? '' : 'No matches.';
+    firstHit = null;
+    for (const f of features) {
+      const p = f.properties, [lon, lat] = f.geometry.coordinates;
+      const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || 'Pinned place';
+      const where = [p.city !== name && p.city, p.state, p.country].filter(Boolean).join(', ');
+      const pick = () => { box.textContent = ''; $('q').value = ''; firstHit = null; go(lat, lon, name); };
+      firstHit ??= pick;
+      box.appendChild(row(name, where, pick));
+    }
+  } catch { if (seq === searchSeq) box.textContent = 'Search failed. Check your internet.'; }
+}
+$('q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => search($('q').value.trim()), 300); });
+$('q').addEventListener('keydown', e => {
+  if (e.key === 'Enter') { clearTimeout(searchTimer); firstHit ? firstHit() : search($('q').value.trim()); }
+  if (e.key === 'Escape') { $('q').value = ''; $('results').textContent = ''; }
+});
+
+const MAX_PLACES = 5;
+let placesCount = 0, savedPlaces = {};
+
+function placeAction(cls, text, title, onClick) {
+  const b = document.createElement('button');
+  b.className = 'act ' + cls; b.textContent = text; b.title = title; b.setAttribute('aria-label', title);
+  b.onclick = onClick;
+  return b;
+}
+
+async function placesCall(path, body) {
+  try { renderPlaces(await api(path, body)); }
+  catch (e) { showError(e.message); }
+}
+
+function renameInline(wrap, name) {
+  wrap.textContent = '';
+  const f = document.createElement('form');
+  const input = document.createElement('input');
+  input.value = name; input.maxLength = 40; input.setAttribute('aria-label', 'New name');
+  f.appendChild(input);
+  let done = false;  // Enter and blur can both fire; only act once
+  f.onsubmit = e => {
+    e.preventDefault();
+    if (done) return;
+    done = true;
+    const next = input.value.trim();
+    if (next && next !== name) placesCall('/api/places/rename', { old: name, new: next });
+    else api('/api/places').then(renderPlaces);
+  };
+  input.onkeydown = e => { if (e.key === 'Escape') { done = true; api('/api/places').then(renderPlaces); } };
+  input.onblur = () => f.requestSubmit();
+  wrap.appendChild(f);
+  input.focus(); input.select();
+}
+
+function renderPlaces(places) {
+  const box = $('places');
+  box.textContent = '';
+  const entries = Object.entries(places);
+  savedPlaces = places;
+  placesCount = entries.length;
+  $('count').textContent = `${placesCount} of ${MAX_PLACES}`;
+  $('placesHint').innerHTML = placesCount
+    ? `Save up to ${MAX_PLACES}. ✎ renames a spot, × removes it.`
+    : `Nothing saved yet. Move your phone somewhere, then tap <b>☆ Save this spot</b>. Up to ${MAX_PLACES}.`;
+  for (const [name, [lat, lon]] of entries) {
+    const wrap = document.createElement('div');
+    wrap.className = 'place';
+    wrap.appendChild(row(name, null, () => go(lat, lon, name)));
+    wrap.appendChild(placeAction('ren', '✎', `Rename ${name}`, () => renameInline(wrap, name)));
+    wrap.appendChild(placeAction('del', '×', `Remove ${name}`, () => placesCall('/api/places/delete', { name })));
+    box.appendChild(wrap);
+  }
+  renderNow();
+}
+
+$('fmTipOk').onclick = () => { localStorage.setItem('fmTipSeen', '1'); renderNow(); };
+
+$('saveBtn').onclick = () => {
+  $('saveBtn').hidden = true;
+  $('saveForm').hidden = false;
+  $('saveName').value = lastLabel || '';
+  $('saveName').focus();
+  $('saveName').select();
+};
+$('saveForm').onsubmit = async e => {
+  e.preventDefault();
+  const name = $('saveName').value.trim();
+  if (!name || !state.location) return;
+  try {
+    renderPlaces(await api('/api/places/save', { name, lat: state.location.lat, lon: state.location.lon }));
+    lastLabel = name;
+    $('saveForm').hidden = true;
+    renderNow();
+  } catch (err) { showError(err.message); }
+};
+$('saveName').addEventListener('keydown', e => { if (e.key === 'Escape') { $('saveForm').hidden = true; renderNow(); } });
+
+api('/api/places').then(renderPlaces).catch(() => {});
+
+// ?preview=developer_mode (or trust, unplugged…) shows a setup screen without a phone, for checking the walkthrough.
+const preview = new URLSearchParams(location.search).get('preview');
+if (preview) {
+  gate(preview === 'map' ? null : preview);
+  const q = new URLSearchParams(location.search);
+  if (preview === 'map') map.setView([+(q.get('lat') ?? 48.8584), +(q.get('lon') ?? 2.2945)], +(q.get('z') ?? 15));
+}
+else { refresh(); setInterval(refresh, 2000); }
+</script>
+</body>
+</html>
