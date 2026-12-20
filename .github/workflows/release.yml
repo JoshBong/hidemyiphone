@@ -23,6 +23,7 @@ jobs:
             name: win-x64
 
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
 
     steps:
       - uses: actions/checkout@v4
@@ -32,7 +33,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install dependencies
-        run: python -m pip install --upgrade pip -r requirements-app.txt
+        run: python -m pip install --upgrade pip && python -m pip install --only-binary=cryptography -r requirements-app.txt
 
       - name: Build bundle
         run: python packaging/build.py

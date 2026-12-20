@@ -105,6 +105,18 @@ def patch_macos_plist(app_path: Path) -> None:
         plistlib.dump(info, f)
 
 
+def run_smoke_test(binary: Path) -> None:
+    out_file = BUILD / "smoke-test.log"
+    if out_file.exists():
+        out_file.unlink()
+    res = subprocess.run([str(binary), f"--smoke-test={out_file}"], timeout=60)
+    log = out_file.read_text(encoding="utf-8", errors="replace").strip() if out_file.exists() else ""
+    if log:
+        print(log)
+    if res.returncode != 0 or not log.startswith("SMOKE OK"):
+        raise RuntimeError(f"Frozen smoke test failed (rc={res.returncode})")
+
+
 def main() -> None:
     icon_path = generate_icons()
     sep = ";" if sys.platform == "win32" else ":"
@@ -146,7 +158,7 @@ def main() -> None:
         # Ad-hoc sign so Apple Silicon accepts the modified Info.plist cleanly.
         subprocess.run(["codesign", "--force", "--deep", "--sign", "-", str(app_path)], check=True)
         # Smoke-test the actual frozen binary before packaging.
-        subprocess.run([str(app_path / "Contents" / "MacOS" / "HideMyiPhone"), "--smoke-test"], check=True)
+        run_smoke_test(app_path / "Contents" / "MacOS" / "HideMyiPhone")
 
         zip_path = DIST / f"HideMyiPhone-mac-{arch}.zip"
         if zip_path.exists():
@@ -177,12 +189,12 @@ def main() -> None:
         cmd += [
             "--onefile",
             "--name=HideMyiPhone-win-x64",
-            "--hidden-import=pystray._win32",
+            "--collect-submodules=pystray",
             str(ROOT / "app.py"),
         ]
         subprocess.run(cmd, cwd=ROOT, check=True)
         exe = DIST / "HideMyiPhone-win-x64.exe"
-        subprocess.run([str(exe), "--smoke-test"], check=True)
+        run_smoke_test(exe)
         print(f"Built {exe.name} ({exe.stat().st_size / 1e6:.1f} MB)")
     else:
         cmd += ["--onefile", "--name=hidemyiphone-linux", str(ROOT / "app.py")]

@@ -7,11 +7,59 @@ fake location alive instead of dropping it.
 """
 
 from contextlib import suppress
+import os
 import sys
 import threading
 import time
+import traceback
 import urllib.request
 import webbrowser
+
+
+def _smoke_flag() -> str | None:
+    for arg in sys.argv[1:]:
+        if arg == "--smoke-test":
+            return ""
+        if arg.startswith("--smoke-test="):
+            return arg.split("=", 1)[1]
+    return None
+
+
+def _run_smoke_test(out_path: str) -> None:
+    """Verify frozen bundle imports and packaged assets without opening UI or Win32 error dialogs."""
+    try:
+        import hidemyiphone as core
+        import webview  # noqa: F401
+        if sys.platform == "darwin":
+            from AppKit import NSStatusBar  # noqa: F401
+            from PyObjCTools import AppHelper  # noqa: F401
+        elif sys.platform == "win32":
+            import pystray  # noqa: F401
+        assert (core.ASSETS / "index.html").is_file(), f"Missing bundled index.html in {core.ASSETS}"
+        assert core.data_dir().is_dir(), "Could not create user data directory"
+        msg = f"SMOKE OK (frozen={getattr(sys, 'frozen', False)}, assets={core.ASSETS}, data={core.data_dir()})\n"
+        if out_path:
+            with open(out_path, "w", encoding="utf-8") as f:
+                f.write(msg)
+        elif sys.stdout is not None:
+            sys.stdout.write(msg)
+            sys.stdout.flush()
+        os._exit(0)
+    except BaseException:
+        tb = traceback.format_exc()
+        if out_path:
+            with suppress(OSError):
+                with open(out_path, "w", encoding="utf-8") as f:
+                    f.write(tb)
+        elif sys.stderr is not None:
+            with suppress(Exception):
+                sys.stderr.write(tb)
+                sys.stderr.flush()
+        os._exit(1)
+
+
+if _smoke_flag() is not None:
+    _run_smoke_test(_smoke_flag() or "")
 
 import hidemyiphone as core
 
@@ -194,24 +242,7 @@ def _setup_windows_tray(window, phone_ref, on_stop, on_quit, tray_ready: threadi
     return _cleanup
 
 
-def _smoke_test() -> None:
-    """Verify frozen bundle imports and packaged assets without binding ports or opening UI."""
-    import webview  # noqa: F401
-    if sys.platform == "darwin":
-        from AppKit import NSStatusBar  # noqa: F401
-        from PyObjCTools import AppHelper  # noqa: F401
-    elif sys.platform == "win32":
-        import pystray  # noqa: F401
-    assert (core.ASSETS / "index.html").is_file(), f"Missing bundled index.html in {core.ASSETS}"
-    assert core.data_dir().is_dir(), "Could not create user data directory"
-    print(f"SMOKE OK (frozen={getattr(sys, 'frozen', False)}, assets={core.ASSETS}, data={core.data_dir()})")
-
-
 def main() -> None:
-    if "--smoke-test" in sys.argv:
-        _smoke_test()
-        return
-
     try:
         import webview
     except ImportError:
