@@ -274,7 +274,7 @@
     <p class="sub">Looks like you already installed HideMyiPhone on this computer.</p>
     <div class="cmd-box">
       <a class="btn-primary" id="launchSchemeBtn" href="hidemyiphone://open">Open HideMyiPhone</a>
-      <a class="btn-secondary" href="http://localhost:8000" target="_blank" rel="noopener">Or open localhost:8000 in browser</a>
+      <a class="btn-secondary" href="http://localhost:8000">Or open localhost:8000</a>
     </div>
     <div class="link-row">
       <button id="showDownloadFromInstalled" type="button">Reinstall or update HideMyiPhone</button>
@@ -325,7 +325,7 @@
         </ol>
       </div>
       <div class="link-row">
-        Already running it? <a href="http://localhost:8000" target="_blank" rel="noopener">Open localhost:8000 →</a>
+        Already running it? <a href="http://localhost:8000">Open localhost:8000 →</a>
       </div>
     </div>
 
@@ -427,9 +427,21 @@ function updatePanels() {
 async function probeLocalApp() {
   if (currentOS === 'ios') return;
   try {
-    const r = await fetch(`${LOCAL_API}/api/ping`, { signal: AbortSignal.timeout(1500) });
-    if (!r.ok) { localRunning = null; localStatus = null; updatePanels(); return; }
-    localRunning = await r.json();
+    let r = await fetch(`${LOCAL_API}/api/ping`, { signal: AbortSignal.timeout(1500) });
+    if (r.ok) {
+      localRunning = await r.json();
+    } else if (r.status === 404) {
+      // Older local hidemyiphone server without /api/ping
+      const sr = await fetch(`${LOCAL_API}/api/status`, { signal: AbortSignal.timeout(1500) });
+      if (!sr.ok) { localRunning = null; localStatus = null; updatePanels(); return; }
+      localRunning = { ok: true, desktop: false };
+      localStatus = await sr.json();
+      markInstalled();
+      updatePanels();
+      return;
+    } else {
+      localRunning = null; localStatus = null; updatePanels(); return;
+    }
     markInstalled();
     try {
       const sr = await fetch(`${LOCAL_API}/api/status`, { signal: AbortSignal.timeout(2000) });
@@ -449,7 +461,7 @@ $('openRunningBtn').onclick = async () => {
       if (data.focused) return;
     } catch {}
   }
-  window.open('http://localhost:8000', '_blank', 'noopener');
+  location.href = 'http://localhost:8000';
 };
 
 $('stopRunningBtn').onclick = async () => {
