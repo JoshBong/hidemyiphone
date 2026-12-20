@@ -131,6 +131,7 @@ def main() -> None:
         "--collect-data=pymobiledevice3",
         "--collect-data=developer_disk_image",
         "--collect-data=pmd_pytcp",
+        "--collect-all=pytun_pmd3",
         "--collect-data=webview",
         "--collect-submodules=webview.platforms",
         "--recursive-copy-metadata=pymobiledevice3",
