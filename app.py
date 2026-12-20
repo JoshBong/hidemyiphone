@@ -318,13 +318,13 @@ def main() -> None:
         with suppress(Exception):
             phone.run(phone.clear(), timeout=15)
 
-    def _quit_app():
+    def _quit_app(restore_real: bool = True):
         if quitting.is_set():
             return
         quitting.set()
         if not cleaned_up.is_set():
             cleaned_up.set()
-            core.stop_server(server, restore_real=True)
+            core.stop_server(server, restore_real=restore_real)
         if tray_cleanup[0] is not None:
             with suppress(Exception):
                 tray_cleanup[0]()

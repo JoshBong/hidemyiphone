@@ -261,7 +261,7 @@
         <span id="runStatusSub">Click below to bring up your map</span>
       </div>
       <button class="btn-primary" id="openRunningBtn">Open HideMyiPhone</button>
-      <button class="btn-danger" id="stopRunningBtn" hidden>Stop faking · Back to real location</button>
+      <button class="btn-danger" id="stopRunningBtn" hidden>Stop faking</button>
     </div>
     <div class="link-row">
       <button id="showDownloadFromRunning" type="button">Download / reinstall on another computer</button>
@@ -476,7 +476,7 @@ $('stopRunningBtn').onclick = async () => {
     if (r.ok) localStatus = await r.json();
   } catch {}
   b.disabled = false;
-  b.textContent = 'Stop faking · Back to real location';
+  b.textContent = 'Stop faking';
   updatePanels();
 };
 
@@ -588,14 +588,18 @@ if (window.L) {
     $('toastDot').className = real ? 'pulse-dot ok' : 'pulse-dot';
   }
 
-  function backToRealPreview() {
-    if (!navigator.geolocation) return;
-    $('mapToastTxt').textContent = 'Finding your real location…';
-    navigator.geolocation.getCurrentPosition(p => {
-      movePin(p.coords.latitude, p.coords.longitude, 'Real location', true, true);
-    }, () => {
-      $('mapToastTxt').textContent = 'Location permission denied in browser';
-    }, { enableHighAccuracy: true, timeout: 10000 });
+  async function backToRealPreview() {
+    $('mapToastTxt').textContent = 'Finding your area…';
+    try {
+      const r = await fetch('https://get.geojs.io/v1/ip/geo.json', { signal: AbortSignal.timeout(4000) });
+      const d = await r.json();
+      const lat = +d.latitude, lon = +d.longitude;
+      if (!Number.isNaN(lat) && !Number.isNaN(lon)) {
+        movePin(lat, lon, d.city ? `Real location · ${d.city}` : 'Real location', true, true, 12);
+        return;
+      }
+    } catch {}
+    $('mapToastTxt').textContent = 'Click anywhere on the map to preview';
   }
 
   function renderSpots() {
@@ -615,16 +619,16 @@ if (window.L) {
     box.appendChild(home);
   }
 
-  function movePin(lat, lon, label, fly, real = false) {
+  function movePin(lat, lon, label, fly, real = false, zoom = 15) {
     lat = Math.max(-90, Math.min(90, lat));
     lon = ((((lon + 180) % 360) + 360) % 360) - 180;
     activeSpot = label || 'Pinned spot';
     marker.setLatLng([lat, lon]);
     setPinStyle(real);
-    if (fly) map.flyTo([lat, lon], 15, { duration: 0.7 });
+    if (fly) map.flyTo([lat, lon], zoom, { duration: 0.7 });
     const coordStr = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
     $('webCoords').textContent = coordStr;
-    $('mapToastTxt').textContent = real ? `Real location (${coordStr})` : `Preview pin: ${activeSpot} (${coordStr})`;
+    $('mapToastTxt').textContent = real ? `${activeSpot} (${coordStr})` : `Preview pin: ${activeSpot} (${coordStr})`;
     renderSpots();
   }
 

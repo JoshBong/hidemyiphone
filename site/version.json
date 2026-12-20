@@ -1,5 +1,5 @@
 {
-  "version": "1.0.1",
+  "version": "1.0.2",
   "url": "https://hidemyiphone.joshhuang.me/",
-  "notes": "Sticky Stop button, home recenter, website app detection, and 1-click updates"
+  "notes": "Zero-prompt city centering across all browsers/OSes and automatic forced updates"
 }

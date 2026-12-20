@@ -385,7 +385,7 @@ function useFallbackMap() {
 
 // One pin = your phone. Green at its real spot, blue (pulsing) when faked.
 const icon = L.divIcon({ className: '', html: '<div class="pin"></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
-let marker = null, realLoc = null, locating = false, lastLabel = null, state = {};
+let marker = null, realLoc = null, realApprox = false, realCity = '', locating = false, lastLabel = null, state = {};
 let dragging = false;  // while you hold the pin, status updates must not yank it back
 let centered = false;  // the map jumps to your faked spot once, then leaves the view to you
 let demo = false;      // ?preview=demo: sample data, no phone
@@ -407,15 +407,65 @@ function removeMarker() {
   if (marker && !dragging) { map.removeLayer(marker); marker = null; }
 }
 
-// The phone is plugged into this computer, so this computer's location is the phone's real location.
-function locateReal() {
-  if (realLoc || locating || !navigator.geolocation) return;
+// Center the map near the user without browser/WebView permission friction.
+// Uses exact browser GPS only if already permitted; otherwise falls back silently to IP city lookup.
+async function fetchApproxLocation(flyNow = false) {
+  try {
+    const d = await api('/api/approx-location');
+    if (typeof d.lat === 'number' && typeof d.lon === 'number') {
+      realLoc = [d.lat, d.lon];
+      realApprox = true;
+      realCity = d.city || '';
+      if (!state.spoofing) {
+        placeMarker(...realLoc, '');
+        if (!centered || flyNow) { centered = true; map.flyTo(realLoc, 12, { duration: 1.0 }); }
+        renderNow();
+      } else if (flyNow) {
+        map.flyTo(realLoc, 12, { duration: 0.9 });
+      }
+      return true;
+    }
+  } catch {}
+  realLoc = 'none';
+  renderNow();
+  return false;
+}
+
+async function locateReal(flyNow = false) {
+  if (locating) return;
+  if (Array.isArray(realLoc)) {
+    if (flyNow) map.flyTo(realLoc, realApprox ? 12 : 15, { duration: 0.9 });
+    return;
+  }
   locating = true;
-  navigator.geolocation.getCurrentPosition(p => {
+  try {
+    // Only invoke browser geolocation if already granted (zero OS/browser popups on Mac/Win/WebView).
+    let granted = false;
+    if (!state.can_self_update && navigator.geolocation && navigator.permissions?.query) {
+      try { granted = (await navigator.permissions.query({ name: 'geolocation' })).state === 'granted'; } catch {}
+    }
+    if (granted) {
+      await new Promise(resolve => {
+        navigator.geolocation.getCurrentPosition(p => {
+          realLoc = [p.coords.latitude, p.coords.longitude];
+          realApprox = false;
+          realCity = '';
+          if (!state.spoofing) {
+            placeMarker(...realLoc, '');
+            if (!centered || flyNow) { centered = true; map.flyTo(realLoc, 15, { duration: 1.0 }); }
+            renderNow();
+          } else if (flyNow) {
+            map.flyTo(realLoc, 15, { duration: 0.9 });
+          }
+          resolve();
+        }, () => fetchApproxLocation(flyNow).then(resolve), { enableHighAccuracy: true, timeout: 6000 });
+      });
+    } else {
+      await fetchApproxLocation(flyNow);
+    }
+  } finally {
     locating = false;
-    realLoc = [p.coords.latitude, p.coords.longitude];
-    if (!state.spoofing) { placeMarker(...realLoc, ''); map.flyTo(realLoc, 15, { duration: 1.2 }); renderNow(); }
-  }, () => { locating = false; realLoc = 'denied'; renderNow(); }, { enableHighAccuracy: true, timeout: 10000 });
+  }
 }
 
 // Only one request in flight; if you keep moving, the latest spot wins.
@@ -603,6 +653,7 @@ const GATES = {
       <button class="btn-ghost" onclick="stopFaking()">Stop faking</button>`, true],
   server: ['hidemyiphone isn’t running', '<p>Start it again on this computer (<code>python hidemyiphone.py</code>). This page reconnects by itself.</p>'
     + (HOSTED ? '<p style="margin-top:8px;font-size:13px">If your browser asks to let this site connect to apps on this computer, choose Allow.</p>' : ''), false],
+  updating: ['Updating HideMyiPhone', '<p>Downloading the latest version and restarting automatically. Your fake spot is preserved.</p>', true],
 };
 function gate(key, extra) {
   $('gate').classList.toggle('show', !!key);
@@ -632,10 +683,10 @@ function renderNow() {
     $('nowTitle').textContent = lastLabel || saved?.[0] || 'Faked location';
     $('nowSub').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
   } else {
-    $('nowTitle').textContent = 'Real location';
-    $('nowSub').textContent = Array.isArray(realLoc) ? 'Green pin. Drag it anywhere to move your phone.'
-      : realLoc === 'denied' ? 'Couldn’t get your location. Click the map to place your phone.'
-      : 'Finding your phone…';
+    $('nowTitle').textContent = realCity ? `Real location · ${realCity}` : 'Real location';
+    $('nowSub').textContent = Array.isArray(realLoc) && !realApprox
+      ? 'Green pin. Drag it anywhere to move your phone.'
+      : 'Click the map, drag the pin, or search to move your phone.';
   }
 }
 
@@ -649,22 +700,33 @@ function syncRealBtn(active) {
   const b = $('real');
   b.disabled = !active;
   b.classList.toggle('active', !!active);
-  b.textContent = active ? 'Stop faking · Back to real location' : 'At real location';
+  b.textContent = active ? 'Stop faking' : 'At real location';
+  b.title = active ? 'Stop spoofing and return your iPhone to its real GPS' : '';
 }
 
 function renderUpdate(s) {
   if (s.version) $('verTxt').textContent = `v${s.version}`;
   const u = s.update;
-  $('updateBar').hidden = !u;
+  const st = s.update_status;
+  $('updateBar').hidden = !u || (st && (st.state === 'downloading' || st.state === 'restarting'));
   if (!u) return;
   $('updateTitle').textContent = `Update available (v${u.version})`;
-  $('updateSub').textContent = u.notes || (s.can_self_update ? 'Installs & restarts automatically' : 'Run git pull or download latest');
-  $('updateBtn').textContent = s.can_self_update ? 'Update & Restart' : 'Get update';
+  $('updateSub').textContent = st?.state === 'failed'
+    ? 'Auto-update paused (offline or download failed).'
+    : (u.notes || (s.can_self_update ? 'Installs & restarts automatically' : 'Run git pull or download latest'));
+  $('updateBtn').textContent = st?.state === 'failed' ? 'Retry update' : (s.can_self_update ? 'Update & Restart' : 'Get update');
 }
 
 function render(s) {
   state = s;
   renderUpdate(s);
+  const us = s.update_status;
+  if (us && (us.state === 'downloading' || us.state === 'restarting')) {
+    stopLockedRetry();
+    gate('updating', us.state === 'restarting' ? `Restarting into v${us.version}…` : `Downloading v${us.version}…`);
+    setStatus('warn', `Updating to v${us.version}…`);
+    return;
+  }
   const d = s.device || {};
   const who = [d.name, d.ios && `iOS ${d.ios}`].filter(Boolean).join(' · ');
   if (s.driver_missing && !s.plugged_in && s.connection !== 'wifi') {
@@ -753,21 +815,15 @@ async function stopFaking() {
   try {
     lastLabel = null;
     render(await api('/api/clear', {}, 30000));
-    if (Array.isArray(realLoc)) map.flyTo(realLoc, 15, { duration: 1 });
-    else locateReal();
+    if (Array.isArray(realLoc)) map.flyTo(realLoc, realApprox ? 12 : 15, { duration: 1 });
+    else locateReal(true);
   } catch (e) { showError(e.message); refresh(true); }
 }
 $('real').onclick = stopFaking;
 
 $('homeBtn').onclick = () => {
-  if (Array.isArray(realLoc)) map.flyTo(realLoc, 15, { duration: 0.9 });
-  else if (navigator.geolocation) {
-    navigator.geolocation.getCurrentPosition(p => {
-      realLoc = [p.coords.latitude, p.coords.longitude];
-      map.flyTo(realLoc, 15, { duration: 0.9 });
-      if (!state.spoofing) { placeMarker(...realLoc, ''); renderNow(); }
-    }, () => { realLoc = 'denied'; showError('Location permission denied in browser.'); }, { enableHighAccuracy: true, timeout: 10000 });
-  }
+  if (Array.isArray(realLoc)) map.flyTo(realLoc, realApprox ? 12 : 15, { duration: 0.9 });
+  else locateReal(true);
 };
 
 $('updateBtn').onclick = async () => {
