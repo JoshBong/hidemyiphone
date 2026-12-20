@@ -89,12 +89,23 @@ def generate_icons() -> Path:
 
 
 def patch_macos_plist(app_path: Path) -> None:
+    sys.path.insert(0, str(ROOT))
+    import hidemyiphone as core
+
     plist_path = app_path / "Contents" / "Info.plist"
     with plist_path.open("rb") as f:
         info = plistlib.load(f)
     info["CFBundleDisplayName"] = "HideMyiPhone"
     info["CFBundleName"] = "HideMyiPhone"
+    info["CFBundleShortVersionString"] = core.VERSION
+    info["CFBundleVersion"] = core.VERSION
     info["LSMinimumSystemVersion"] = "12.0"
+    info["CFBundleURLTypes"] = [
+        {
+            "CFBundleURLName": "me.joshhuang.hidemyiphone",
+            "CFBundleURLSchemes": ["hidemyiphone"],
+        }
+    ]
     info["NSLocalNetworkUsageDescription"] = (
         "HideMyiPhone uses your local Wi-Fi network to reconnect to your iPhone after you unplug the USB cable."
     )

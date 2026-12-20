@@ -28,6 +28,7 @@
     --accent-soft: oklch(0.58 0.21 255 / 0.12);
     --ok: oklch(0.67 0.19 148);
     --ok-soft: oklch(0.67 0.19 148 / 0.13);
+    --danger: oklch(0.58 0.22 25);
     --warn-soft: oklch(0.74 0.17 70 / 0.14);
     --shadow-lg: 0 28px 70px oklch(0.15 0.02 260 / 0.24), 0 0 0 0.5px oklch(0.15 0.02 260 / 0.12);
     --shadow-md: 0 12px 36px oklch(0.15 0.02 260 / 0.16), 0 0 0 0.5px var(--line);
@@ -46,6 +47,7 @@
       --accent-soft: oklch(0.65 0.20 255 / 0.18);
       --ok: oklch(0.72 0.19 148);
       --ok-soft: oklch(0.72 0.19 148 / 0.16);
+      --danger: oklch(0.64 0.22 25);
       --warn-soft: oklch(0.77 0.16 70 / 0.16);
       --shadow-lg: 0 30px 80px oklch(0.05 0.01 260 / 0.55), 0 0 0 0.5px oklch(0.95 0.01 260 / 0.14);
     }
@@ -81,6 +83,7 @@
     width: 11px; height: 11px; border-radius: 50%; background: var(--accent);
     box-shadow: 0 0 0 4px var(--accent-soft);
   }
+  .brand-dot.ok { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
   .os-tabs { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--chip); gap: 2px; }
   .os-tab {
     padding: 4px 9px; border: 0; border-radius: 7px; background: transparent;
@@ -90,7 +93,7 @@
   .os-tab.active { background: var(--surface-solid); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
 
   h1 { margin: 18px 0 8px; font-size: 27px; line-height: 1.12; font-weight: 700; letter-spacing: -0.03em; }
-  .sub { margin: 0 0 18px; font-size: 14px; color: var(--muted); line-height: 1.48; }
+  .sub { margin: 0 0 16px; font-size: 14px; color: var(--muted); line-height: 1.48; }
 
   .cmd-box {
     border-radius: 13px; background: var(--chip);
@@ -118,13 +121,33 @@
   .btn-primary:hover { filter: brightness(1.06); }
   .btn-primary:active { transform: scale(0.99); }
   .btn-primary.copied { background: var(--ok); }
+  .btn-danger {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; margin-top: 8px; padding: 10px 14px; border: 0; border-radius: 11px;
+    background: var(--danger); color: #fff; font-weight: 650; font-size: 13.5px;
+    cursor: pointer; transition: filter 0.15s;
+  }
+  .btn-danger:hover { filter: brightness(1.06); }
   .btn-secondary {
     display: flex; align-items: center; justify-content: center; gap: 6px;
     width: 100%; margin-top: 8px; padding: 9px 12px; border: 0.5px solid var(--line-strong);
     border-radius: 10px; background: transparent; color: var(--ink); font-size: 13px; font-weight: 600;
-    cursor: pointer; transition: background 0.15s;
+    text-decoration: none; cursor: pointer; transition: background 0.15s;
   }
   .btn-secondary:hover { background: var(--chip); }
+  .link-row {
+    margin-top: 10px; text-align: center; font-size: 12.5px; color: var(--muted);
+  }
+  .link-row a, .link-row button {
+    border: 0; background: none; padding: 0; color: var(--accent);
+    font: inherit; font-weight: 600; text-decoration: none; cursor: pointer;
+  }
+  .link-row a:hover, .link-row button:hover { text-decoration: underline; }
+
+  .running-status {
+    font-size: 13px; color: var(--muted); margin: 2px 0 12px; font-variant-numeric: tabular-nums;
+  }
+  .running-status b { color: var(--ink); display: block; font-size: 14px; }
 
   .micro-steps {
     margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 6px;
@@ -165,6 +188,8 @@
   }
   .spot-pill:hover { background: var(--chip-hover); }
   .spot-pill.active { background: var(--ink); color: var(--surface-solid); }
+  .spot-pill.home-pill { background: var(--ok-soft); color: oklch(0.45 0.16 148); font-weight: 600; }
+  @media (prefers-color-scheme: dark) { .spot-pill.home-pill { color: var(--ok); } }
 
   .foot-links {
     margin-top: 14px; padding-top: 12px; border-top: 0.5px solid var(--line);
@@ -185,16 +210,19 @@
     width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
     box-shadow: 0 0 0 4px var(--accent-soft);
   }
+  .pulse-dot.ok { background: var(--ok); box-shadow: 0 0 0 4px var(--ok-soft); }
 
   .pin { position: relative; width: 22px; height: 22px; }
   .pin::before {
     content: ""; position: absolute; inset: 0; border-radius: 50%;
     background: var(--accent); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.35);
   }
+  .pin.real::before { background: var(--ok); }
   .pin::after {
     content: ""; position: absolute; inset: -14px; border-radius: 50%;
     background: rgba(10,132,255,0.28); animation: pulse 2s ease-out infinite; z-index: -1;
   }
+  .pin.real::after { display: none; }
   @keyframes pulse { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.45); opacity: 0; } }
 
   @media (max-width: 640px) {
@@ -212,65 +240,107 @@
 
 <aside class="card">
   <div class="brand-row">
-    <div class="brand-mark"><span class="brand-dot"></span> hidemyiphone</div>
-    <div class="os-tabs" role="tablist" aria-label="Choose your device">
+    <div class="brand-mark"><span class="brand-dot" id="brandDot"></span> hidemyiphone</div>
+    <div class="os-tabs" id="osTabs" role="tablist" aria-label="Choose your device">
       <button class="os-tab active" data-os="mac">Mac</button>
       <button class="os-tab" data-os="win">Windows</button>
       <button class="os-tab" data-os="ios">iPhone</button>
     </div>
   </div>
 
-  <h1>Put your iPhone anywhere on the map.</h1>
-  <p class="sub">Click a spot on your computer and Find My, Maps, and every app on your iPhone moves there. Set up once with a cable, then unplug over Wi‑Fi.</p>
-
-  <div id="osMac">
+  <!-- Shown automatically when HideMyiPhone is already running on this computer -->
+  <div id="runningPanel" hidden>
+    <h1 style="font-size:24px">HideMyiPhone is running.</h1>
     <div class="cmd-box">
       <div class="cmd-top">
-        <span class="cmd-label">Fastest on Mac (10 seconds)</span>
-        <span class="cmd-badge">No Apple warning</span>
+        <span class="cmd-label" id="runVerLabel">Connected on this computer</span>
+        <span class="cmd-badge" id="runBadge">Active</span>
       </div>
-      <code class="cmd-code">curl -fsSL https://hidemyiphone.joshhuang.me/run | sh</code>
-      <button class="btn-primary" id="copyMacCmd">Copy install command</button>
-      <ol class="micro-steps">
-        <li><span class="num">1</span><span>Press <b>⌘ Space</b>, type <b>Terminal</b>, hit Enter</span></li>
-        <li><span class="num">2</span><span>Paste with <b>⌘ V</b> and hit Enter (app opens itself)</span></li>
-      </ol>
+      <div class="running-status">
+        <b id="runStatusTitle">Ready</b>
+        <span id="runStatusSub">Click below to bring up your map</span>
+      </div>
+      <button class="btn-primary" id="openRunningBtn">Open HideMyiPhone</button>
+      <button class="btn-danger" id="stopRunningBtn" hidden>Stop faking · Back to real location</button>
     </div>
-    <button class="btn-secondary" id="toggleDmg">Or download Mac app (.dmg)</button>
-    <div class="dmg-box" id="dmgBox" hidden>
-      <div class="dmg-links">
-        <a href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-mac-arm64.dmg">Apple Silicon (M1–M4)</a>
-        <a href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-mac-x64.dmg">Intel Mac</a>
-      </div>
-      Because this app isn't notarized with Apple, macOS will block the .dmg once. Open <b>System Settings → Privacy &amp; Security</b>, scroll down, and click <b>Open Anyway</b>.
+    <div class="link-row">
+      <button id="showDownloadFromRunning" type="button">Download / reinstall on another computer</button>
     </div>
   </div>
 
-  <div id="osWin" hidden>
+  <!-- Shown automatically for returning users who already installed on this Mac -->
+  <div id="installedPanel" hidden>
+    <h1 style="font-size:24px">Welcome back.</h1>
+    <p class="sub">Looks like you already installed HideMyiPhone on this computer.</p>
     <div class="cmd-box">
-      <div class="cmd-top">
-        <span class="cmd-label">Windows 10 / 11 (64-bit)</span>
-        <span class="cmd-badge">Standalone .exe</span>
-      </div>
-      <a class="btn-primary" href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-win-x64.exe">Download HideMyiPhone.exe</a>
-      <ol class="micro-steps">
-        <li><span class="num">1</span><span>If Windows SmartScreen appears, click <b>More info → Run anyway</b></span></li>
-        <li><span class="num">2</span><span>Needs Apple's free <b>Apple Devices</b> app installed for USB</span></li>
-      </ol>
+      <a class="btn-primary" id="launchSchemeBtn" href="hidemyiphone://open">Open HideMyiPhone</a>
+      <a class="btn-secondary" href="http://localhost:8000" target="_blank" rel="noopener">Or open localhost:8000 in browser</a>
+    </div>
+    <div class="link-row">
+      <button id="showDownloadFromInstalled" type="button">Reinstall or update HideMyiPhone</button>
     </div>
   </div>
 
-  <div id="osIos" hidden>
-    <div class="iphone-notice">
-      <h2>Open this link on your Mac or PC</h2>
-      <p>Apple requires plugging your iPhone into a computer once to start location simulation. Send this link to your laptop to set it up in a minute, then you can unplug over Wi‑Fi.</p>
-      <button class="btn-primary" id="copyLinkBtn">Copy hidemyiphone.joshhuang.me</button>
+  <!-- Default first-time install view -->
+  <div id="installPanel">
+    <h1>Put your iPhone anywhere on the map.</h1>
+    <p class="sub">Click a spot on your computer and Find My, Maps, and every app on your iPhone moves there. Set up once with a cable, then unplug over Wi‑Fi.</p>
+
+    <div id="osMac">
+      <div class="cmd-box">
+        <div class="cmd-top">
+          <span class="cmd-label">Fastest on Mac (10 seconds)</span>
+          <span class="cmd-badge">No Apple warning</span>
+        </div>
+        <code class="cmd-code">curl -fsSL https://hidemyiphone.joshhuang.me/run | sh</code>
+        <button class="btn-primary" id="copyMacCmd">Copy install command</button>
+        <ol class="micro-steps">
+          <li><span class="num">1</span><span>Press <b>⌘ Space</b>, type <b>Terminal</b>, hit Enter</span></li>
+          <li><span class="num">2</span><span>Paste with <b>⌘ V</b> and hit Enter (app opens itself)</span></li>
+        </ol>
+      </div>
+      <button class="btn-secondary" id="toggleDmg">Or download Mac app (.dmg)</button>
+      <div class="dmg-box" id="dmgBox" hidden>
+        <div class="dmg-links">
+          <a id="dmgArm" href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-mac-arm64.dmg">Apple Silicon (M1–M4)</a>
+          <a id="dmgIntel" href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-mac-x64.dmg">Intel Mac</a>
+        </div>
+        Because this app isn't notarized with Apple, macOS will block the .dmg once. Open <b>System Settings → Privacy &amp; Security</b>, scroll down, and click <b>Open Anyway</b>.
+      </div>
+      <div class="link-row">
+        Already have it? <a id="alreadyInstalledMac" href="hidemyiphone://open">Open HideMyiPhone →</a>
+      </div>
+    </div>
+
+    <div id="osWin" hidden>
+      <div class="cmd-box">
+        <div class="cmd-top">
+          <span class="cmd-label">Windows 10 / 11 (64-bit)</span>
+          <span class="cmd-badge">Standalone .exe</span>
+        </div>
+        <a class="btn-primary" id="winDlLink" href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-win-x64.exe">Download HideMyiPhone.exe</a>
+        <ol class="micro-steps">
+          <li><span class="num">1</span><span>If Windows SmartScreen appears, click <b>More info → Run anyway</b></span></li>
+          <li><span class="num">2</span><span>Needs Apple's free <b>Apple Devices</b> app installed for USB</span></li>
+        </ol>
+      </div>
+      <div class="link-row">
+        Already running it? <a href="http://localhost:8000" target="_blank" rel="noopener">Open localhost:8000 →</a>
+      </div>
+    </div>
+
+    <div id="osIos" hidden>
+      <div class="iphone-notice">
+        <h2>Open this link on your Mac or PC</h2>
+        <p>Apple requires plugging your iPhone into a computer once to start location simulation. Send this link to your laptop to set it up in a minute, then you can unplug over Wi‑Fi.</p>
+        <button class="btn-primary" id="copyLinkBtn">Copy hidemyiphone.joshhuang.me</button>
+      </div>
     </div>
   </div>
 
   <div class="try-strip">
     <div class="try-head">
-      <span>Try the live map</span>
+      <span id="tryHeading">Try the live map</span>
       <small id="webCoords">48.85837, 2.29448</small>
     </div>
     <div class="spot-pills" id="webSpots"></div>
@@ -283,12 +353,13 @@
 </aside>
 
 <div class="map-toast">
-  <span class="pulse-dot"></span>
+  <span class="pulse-dot" id="toastDot"></span>
   <span id="mapToastTxt">Preview pin: Eiffel Tower (48.85837, 2.29448)</span>
 </div>
 
 <script>
 const $ = id => document.getElementById(id);
+const LOCAL_API = 'http://127.0.0.1:8000';
 
 const SPOTS = {
   'Eiffel Tower': [48.85837, 2.29448],
@@ -297,7 +368,6 @@ const SPOTS = {
   'Taipei 101': [25.03396, 121.56447],
 };
 
-// Auto-detect visitor OS (iPhone/iPad, Windows, or Mac)
 function detectOS() {
   const ua = navigator.userAgent || '';
   if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
@@ -305,14 +375,101 @@ function detectOS() {
   return 'mac';
 }
 
+const currentOS = detectOS();
+let localRunning = null;   // { version, desktop, update }
+let localStatus = null;    // /api/status from running local app
+let forceShowInstall = false;
+
 function selectOS(os) {
   document.querySelectorAll('.os-tab').forEach(t => t.classList.toggle('active', t.dataset.os === os));
   $('osMac').hidden = os !== 'mac';
   $('osWin').hidden = os !== 'win';
   $('osIos').hidden = os !== 'ios';
 }
-document.querySelectorAll('.os-tab').forEach(tab => { tab.onclick = () => selectOS(tab.dataset.os); });
-selectOS(detectOS());
+document.querySelectorAll('.os-tab').forEach(tab => {
+  tab.onclick = () => { forceShowInstall = true; selectOS(tab.dataset.os); updatePanels(); };
+});
+selectOS(currentOS);
+
+function markInstalled() {
+  try { localStorage.setItem('hmi_installed', '1'); } catch {}
+}
+
+function updatePanels() {
+  const installed = (() => { try { return localStorage.getItem('hmi_installed') === '1'; } catch { return false; } })();
+  const showRunning = !!localRunning && !forceShowInstall;
+  const showInstalled = !showRunning && installed && currentOS === 'mac' && !forceShowInstall;
+
+  $('runningPanel').hidden = !showRunning;
+  $('installedPanel').hidden = !showInstalled;
+  $('installPanel').hidden = showRunning || showInstalled;
+  $('brandDot').classList.toggle('ok', !!localRunning);
+
+  if (showRunning) {
+    $('runVerLabel').textContent = localRunning.version ? `HideMyiPhone v${localRunning.version}` : 'Running locally';
+    const spoofing = !!(localStatus && (localStatus.spoofing || localStatus.wanted));
+    $('runBadge').textContent = spoofing ? (localStatus.connection === 'wifi' ? 'Faking · Wi‑Fi' : 'Faking · Cable') : 'Ready';
+    if (localStatus?.spoofing && localStatus.location) {
+      $('runStatusTitle').textContent = `Faking ${localStatus.connection === 'wifi' ? 'over Wi‑Fi' : 'by cable'}`;
+      $('runStatusSub').textContent = `${localStatus.location.lat.toFixed(5)}, ${localStatus.location.lon.toFixed(5)}`;
+    } else if (localStatus?.wanted) {
+      $('runStatusTitle').textContent = localStatus.wifi_error || 'Reconnecting to your iPhone…';
+      $('runStatusSub').textContent = 'Click Stop below to return to real location';
+    } else {
+      $('runStatusTitle').textContent = localStatus?.plugged_in ? 'iPhone connected · At real location' : 'Ready on this computer';
+      $('runStatusSub').textContent = 'Open HideMyiPhone to move your pin';
+    }
+    $('stopRunningBtn').hidden = !spoofing;
+    $('openRunningBtn').textContent = localRunning.desktop ? 'Open HideMyiPhone window' : 'Open HideMyiPhone (localhost:8000)';
+  }
+}
+
+async function probeLocalApp() {
+  if (currentOS === 'ios') return;
+  try {
+    const r = await fetch(`${LOCAL_API}/api/ping`, { signal: AbortSignal.timeout(1500) });
+    if (!r.ok) { localRunning = null; localStatus = null; updatePanels(); return; }
+    localRunning = await r.json();
+    markInstalled();
+    try {
+      const sr = await fetch(`${LOCAL_API}/api/status`, { signal: AbortSignal.timeout(2000) });
+      if (sr.ok) localStatus = await sr.json();
+    } catch {}
+    updatePanels();
+  } catch {
+    if (localRunning) { localRunning = null; localStatus = null; updatePanels(); }
+  }
+}
+
+$('openRunningBtn').onclick = async () => {
+  if (localRunning?.desktop) {
+    try {
+      const r = await fetch(`${LOCAL_API}/api/focus`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+      const data = await r.json();
+      if (data.focused) return;
+    } catch {}
+  }
+  window.open('http://localhost:8000', '_blank', 'noopener');
+};
+
+$('stopRunningBtn').onclick = async () => {
+  const b = $('stopRunningBtn');
+  b.disabled = true;
+  b.textContent = 'Restoring real location…';
+  try {
+    const r = await fetch(`${LOCAL_API}/api/clear`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      signal: AbortSignal.timeout(20000),
+    });
+    if (r.ok) localStatus = await r.json();
+  } catch {}
+  b.disabled = false;
+  b.textContent = 'Stop faking · Back to real location';
+  updatePanels();
+};
+
+$('showDownloadFromRunning').onclick = () => { forceShowInstall = true; updatePanels(); };
+$('showDownloadFromInstalled').onclick = () => { forceShowInstall = true; updatePanels(); };
 
 function flashCopy(btn, text, orig) {
   navigator.clipboard?.writeText(text).catch(() => {});
@@ -320,9 +477,17 @@ function flashCopy(btn, text, orig) {
   btn.classList.add('copied');
   setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); }, 1800);
 }
-$('copyMacCmd').onclick = () => flashCopy($('copyMacCmd'), 'curl -fsSL https://hidemyiphone.joshhuang.me/run | sh', 'Copy install command');
+$('copyMacCmd').onclick = () => { markInstalled(); flashCopy($('copyMacCmd'), 'curl -fsSL https://hidemyiphone.joshhuang.me/run | sh', 'Copy install command'); };
 $('copyLinkBtn').onclick = () => flashCopy($('copyLinkBtn'), 'https://hidemyiphone.joshhuang.me', 'Copy hidemyiphone.joshhuang.me');
 $('toggleDmg').onclick = () => { $('dmgBox').hidden = !$('dmgBox').hidden; };
+$('dmgArm').onclick = markInstalled;
+$('dmgIntel').onclick = markInstalled;
+$('winDlLink').onclick = markInstalled;
+$('alreadyInstalledMac').onclick = markInstalled;
+
+updatePanels();
+probeLocalApp();
+setInterval(probeLocalApp, 4000);
 
 // Interactive Apple-Maps-styled preview map
 if (window.L) {
@@ -400,35 +565,59 @@ if (window.L) {
   })();
 
   let activeSpot = 'Eiffel Tower';
+  let isRealPin = false;
   const icon = L.divIcon({ className: '', html: '<div class="pin"></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
   const marker = L.marker(SPOTS['Eiffel Tower'], { draggable: true, icon }).addTo(map);
+
+  function setPinStyle(real) {
+    isRealPin = real;
+    const el = marker.getElement()?.querySelector('.pin');
+    if (el) el.className = real ? 'pin real' : 'pin';
+    $('toastDot').className = real ? 'pulse-dot ok' : 'pulse-dot';
+  }
+
+  function backToRealPreview() {
+    if (!navigator.geolocation) return;
+    $('mapToastTxt').textContent = 'Finding your real location…';
+    navigator.geolocation.getCurrentPosition(p => {
+      movePin(p.coords.latitude, p.coords.longitude, 'Real location', true, true);
+    }, () => {
+      $('mapToastTxt').textContent = 'Location permission denied in browser';
+    }, { enableHighAccuracy: true, timeout: 10000 });
+  }
 
   function renderSpots() {
     const box = $('webSpots');
     box.textContent = '';
     for (const [name, [lat, lon]] of Object.entries(SPOTS)) {
       const btn = document.createElement('button');
-      btn.className = 'spot-pill' + (activeSpot === name ? ' active' : '');
+      btn.className = 'spot-pill' + (!isRealPin && activeSpot === name ? ' active' : '');
       btn.textContent = name;
-      btn.onclick = () => movePin(lat, lon, name, true);
+      btn.onclick = () => movePin(lat, lon, name, true, false);
       box.appendChild(btn);
     }
+    const home = document.createElement('button');
+    home.className = 'spot-pill home-pill';
+    home.textContent = '⌖ Back to real';
+    home.onclick = backToRealPreview;
+    box.appendChild(home);
   }
 
-  function movePin(lat, lon, label, fly) {
+  function movePin(lat, lon, label, fly, real = false) {
     lat = Math.max(-90, Math.min(90, lat));
     lon = ((((lon + 180) % 360) + 360) % 360) - 180;
     activeSpot = label || 'Pinned spot';
     marker.setLatLng([lat, lon]);
+    setPinStyle(real);
     if (fly) map.flyTo([lat, lon], 15, { duration: 0.7 });
     const coordStr = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
     $('webCoords').textContent = coordStr;
-    $('mapToastTxt').textContent = `Preview pin: ${activeSpot} (${coordStr})`;
+    $('mapToastTxt').textContent = real ? `Real location (${coordStr})` : `Preview pin: ${activeSpot} (${coordStr})`;
     renderSpots();
   }
 
-  marker.on('dragend', () => { const p = marker.getLatLng(); movePin(p.lat, p.lng, null, false); });
-  map.on('click', e => movePin(e.latlng.lat, e.latlng.lng, null, false));
+  marker.on('dragend', () => { const p = marker.getLatLng(); movePin(p.lat, p.lng, null, false, false); });
+  map.on('click', e => movePin(e.latlng.lat, e.latlng.lng, null, false, false));
   renderSpots();
 }
 </script>

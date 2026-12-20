@@ -10,11 +10,13 @@ import asyncio
 import ipaddress
 import json
 import os
+import platform
 import re
 import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import urllib.parse
@@ -57,6 +59,10 @@ from pymobiledevice3.usbmux import list_devices
 HERE = Path(__file__).parent
 ASSETS = Path(getattr(sys, "_MEIPASS", HERE))
 HOST, PORT = "127.0.0.1", 8000
+VERSION = "1.0.1"
+SITE_URL = "https://hidemyiphone.joshhuang.me"
+VERSION_URL = f"{SITE_URL}/version.json"
+RELEASE_BASE = "https://github.com/JoshBong/hidemyiphone/releases/latest/download"
 
 
 def data_dir() -> Path:
@@ -1076,15 +1082,126 @@ class Phone:
             "wanted": self.want,
             "location": location,
             "device": device,
+            "version": VERSION,
+            "update": update_info,
+            "can_self_update": bool(getattr(sys, "frozen", False)),
         }
 
 
 # ---------------------------------------------------------------------------
-# Local HTTP API, saved places, and entry point
+# Local HTTP API, saved places, self-updater, and entry point
 # ---------------------------------------------------------------------------
 
 phone: Phone | None = None
 places_lock = threading.Lock()
+update_info: dict | None = None
+focus_callback = None
+quit_callback = None
+
+
+def _parse_ver(v: str) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", str(v))
+    return tuple(int(n) for n in nums) if nums else (0,)
+
+
+def check_for_update() -> dict | None:
+    """Fetch version.json in the background (non-fatal if offline)."""
+    global update_info
+    try:
+        req = urllib.request.Request(VERSION_URL, headers={"User-Agent": f"hidemyiphone/{VERSION}"})
+        with urllib.request.urlopen(req, timeout=4) as r:
+            data = json.loads(r.read(8192).decode())
+        latest = str(data.get("version") or "").strip()
+        if latest and _parse_ver(latest) > _parse_ver(VERSION):
+            update_info = {
+                "version": latest,
+                "notes": str(data.get("notes") or "").strip(),
+                "url": str(data.get("url") or SITE_URL),
+            }
+        else:
+            update_info = None
+    except Exception:
+        pass
+    return update_info
+
+
+def trigger_self_update() -> dict:
+    """Download and verify the latest packaged build, then swap & relaunch after quitting."""
+    if not getattr(sys, "frozen", False):
+        raise UserError("Running from source. Run 'git pull' in your hidemyiphone folder to update.")
+
+    if sys.platform == "darwin":
+        arch = "arm64" if platform.machine() in ("arm64", "aarch64") else "x64"
+        asset = f"HideMyiPhone-mac-{arch}.zip"
+        exe = Path(sys.executable).resolve()
+        app_bundle = next(
+            (p for p in exe.parents if p.suffix == ".app"),
+            Path.home() / "Applications" / "HideMyiPhone.app",
+        )
+        tmp = Path(tempfile.mkdtemp(prefix="hidemyiphone-upd-"))
+        zip_path = tmp / asset
+        extract_dir = tmp / "out"
+        try:
+            req = urllib.request.Request(f"{RELEASE_BASE}/{asset}", headers={"User-Agent": f"hidemyiphone/{VERSION}"})
+            with urllib.request.urlopen(req, timeout=60) as r, zip_path.open("wb") as f:
+                shutil.copyfileobj(r, f)
+            subprocess.run(["ditto", "-x", "-k", str(zip_path), str(extract_dir)], check=True)
+            new_app = extract_dir / "HideMyiPhone.app"
+            if not new_app.is_dir():
+                raise RuntimeError("Archive did not contain HideMyiPhone.app")
+        except Exception as e:
+            shutil.rmtree(tmp, ignore_errors=True)
+            raise UserError(f"Couldn't download the update ({type(e).__name__}). Try again or visit {SITE_URL}.")
+
+        if phone is not None:
+            with suppress(Exception):
+                phone.run(phone.clear(), timeout=15)
+        pid = os.getpid()
+        script = (
+            f"i=0; while kill -0 {pid} 2>/dev/null && [ $i -lt 50 ]; do sleep 0.2; i=$((i+1)); done\n"
+            f'rm -rf "{app_bundle}" && mv "{new_app}" "{app_bundle}"\n'
+            f'xattr -dr com.apple.quarantine "{app_bundle}" 2>/dev/null || true\n'
+            f'open "{app_bundle}"\n'
+            f'rm -rf "{tmp}"\n'
+        )
+        subprocess.Popen(["/bin/sh", "-c", script], start_new_session=True)
+        if quit_callback is not None:
+            threading.Timer(0.3, quit_callback).start()
+        return {"updating": True}
+
+    if sys.platform == "win32":
+        exe = Path(sys.executable).resolve()
+        new_exe = exe.with_suffix(".exe.new")
+        try:
+            req = urllib.request.Request(
+                f"{RELEASE_BASE}/HideMyiPhone-win-x64.exe", headers={"User-Agent": f"hidemyiphone/{VERSION}"}
+            )
+            with urllib.request.urlopen(req, timeout=60) as r, new_exe.open("wb") as f:
+                shutil.copyfileobj(r, f)
+            if new_exe.read_bytes()[:2] != b"MZ":
+                raise RuntimeError("Invalid executable download")
+        except Exception as e:
+            with suppress(OSError):
+                new_exe.unlink()
+            raise UserError(f"Couldn't download the update ({type(e).__name__}). Try again or visit {SITE_URL}.")
+
+        if phone is not None:
+            with suppress(Exception):
+                phone.run(phone.clear(), timeout=15)
+        bat = Path(tempfile.gettempdir()) / f"hidemyiphone-upd-{os.getpid()}.bat"
+        bat.write_text(
+            "@echo off\r\n"
+            f':wait\r\ntasklist /FI "PID eq {os.getpid()}" | find "{os.getpid()}" >nul && (timeout /t 1 /nobreak >nul & goto wait)\r\n'
+            f'move /Y "{new_exe}" "{exe}" >nul\r\n'
+            f'start "" "{exe}"\r\n'
+            'del "%~f0"\r\n'
+        )
+        subprocess.Popen(["cmd", "/c", str(bat)], creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        if quit_callback is not None:
+            threading.Timer(0.3, quit_callback).start()
+        return {"updating": True}
+
+    raise UserError(f"Download the latest version at {SITE_URL}.")
 
 
 def resolve_maps_link(url: str) -> str:
@@ -1144,6 +1261,7 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if origin in WEBSITE_ORIGINS:
             self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Private-Network", "true")
             self.send_header("Vary", "Origin")
 
     def _local_only(self) -> bool:
@@ -1180,6 +1298,12 @@ class Handler(BaseHTTPRequestHandler):
         self.path = self.path.split("?", 1)[0]
         if self.path in ("/", "/index.html"):
             self._send(200, (ASSETS / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif self.path == "/api/ping":
+            self._send(
+                200,
+                {"ok": True, "version": VERSION, "desktop": focus_callback is not None, "update": update_info},
+                no_store=True,
+            )
         elif self.path == "/api/places":
             self._send(200, edit_places(None), no_store=True)
         elif self.path == "/api/status":
@@ -1211,6 +1335,22 @@ class Handler(BaseHTTPRequestHandler):
             self._api(lambda: phone.run(phone.set(lat, lon)))
         elif self.path == "/api/clear":
             self._api(lambda: phone.run(phone.clear()))
+        elif self.path == "/api/focus":
+            focused = False
+            if focus_callback is not None:
+                with suppress(Exception):
+                    focus_callback()
+                    focused = True
+            self._send(200, {"focused": focused}, no_store=True)
+        elif self.path == "/api/update":
+            try:
+                self._send(200, trigger_self_update(), no_store=True)
+            except UserError as e:
+                self._send(409, {"error": str(e), "code": e.code}, no_store=True)
+            except Exception as e:
+                self._send(500, {"error": f"{type(e).__name__}: {e}"}, no_store=True)
+        elif self.path == "/api/check-update":
+            self._send(200, {"version": VERSION, "update": check_for_update()}, no_store=True)
         elif self.path == "/api/places/save":
             name = str(body.get("name", "")).strip()[:40]
             lat, lon = float(body["lat"]), float(body["lon"])
@@ -1296,6 +1436,7 @@ def start_server(host: str = HOST, port: int = PORT) -> tuple[Server, Phone, str
     PORT = server.server_address[1]
     phone = Phone()
     how = keep_awake()
+    threading.Thread(target=check_for_update, daemon=True).start()
     return server, phone, how
 
 

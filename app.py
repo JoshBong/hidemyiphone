@@ -7,6 +7,7 @@ fake location alive instead of dropping it.
 """
 
 from contextlib import suppress
+import json
 import os
 import sys
 import threading
@@ -64,13 +65,29 @@ if _smoke_flag() is not None:
 import hidemyiphone as core
 
 
-def _already_running(port: int) -> bool:
+def _try_focus_existing(port: int) -> str:
+    """Return 'focused' if a running desktop app raised its window, 'browser' if CLI server is up, else 'none'."""
+    try:
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{port}/api/focus",
+            data=b"{}",
+            method="POST",
+            headers={"Host": f"127.0.0.1:{port}", "Content-Type": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=1.5) as r:
+            if r.status == 200:
+                data = json.loads(r.read().decode() or "{}")
+                return "focused" if data.get("focused") else "browser"
+    except Exception:
+        pass
     try:
         req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status", headers={"Host": f"127.0.0.1:{port}"})
         with urllib.request.urlopen(req, timeout=1.5) as r:
-            return r.status == 200
+            if r.status == 200:
+                return "browser"
     except Exception:
-        return False
+        pass
+    return "none"
 
 
 def _status_summary(phone: core.Phone | None) -> tuple[str, str, bool]:
@@ -253,7 +270,10 @@ def main() -> None:
     try:
         server, phone, _ = core.start_server(core.HOST, core.PORT)
     except OSError:
-        if _already_running(core.PORT):
+        existing = _try_focus_existing(core.PORT)
+        if existing == "focused":
+            return
+        if existing == "browser":
             webbrowser.open(f"http://localhost:{core.PORT}")
             return
         raise
@@ -275,6 +295,25 @@ def main() -> None:
         min_size=(760, 520),
     )
 
+    def _focus_window():
+        def _show():
+            with suppress(Exception):
+                window.show()
+                window.restore()
+            if sys.platform == "darwin":
+                with suppress(Exception):
+                    from AppKit import NSApp
+                    NSApp.activateIgnoringOtherApps_(True)
+
+        if sys.platform == "darwin":
+            try:
+                from PyObjCTools import AppHelper
+                AppHelper.callAfter(_show)
+                return
+            except Exception:
+                pass
+        _show()
+
     def _stop_faking():
         with suppress(Exception):
             phone.run(phone.clear(), timeout=15)
@@ -291,6 +330,9 @@ def main() -> None:
                 tray_cleanup[0]()
         with suppress(Exception):
             window.destroy()
+
+    core.focus_callback = _focus_window
+    core.quit_callback = _quit_app
 
     def _on_closing():
         # Closing the window while actively faking hides to menu bar / tray so the spoof stays alive.

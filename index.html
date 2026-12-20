@@ -73,11 +73,38 @@
   .now b { display: block; font-weight: 600; }
   .now span { color: var(--muted); font-size: 13px; }
 
-  button.real {
-    width: 100%; padding: 10px; border: 0; border-radius: 10px; font: inherit; font-weight: 600; cursor: pointer;
-    background: var(--ink); color: #fff;
+  .panel-foot {
+    padding: 12px 16px 14px; border-top: 1px solid var(--line);
+    display: grid; gap: 8px; flex: none;
   }
+  button.real {
+    width: 100%; padding: 11px 12px; border: 0; border-radius: 10px; font: inherit; font-weight: 650; cursor: pointer;
+    background: var(--ink); color: #fff; transition: background .15s, opacity .15s;
+  }
+  button.real.active { background: #ff3b30; color: #fff; }
   button.real:disabled { opacity: .35; cursor: default; }
+  .ver-row { display: flex; align-items: center; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+  .ver-row button { border: 0; background: none; padding: 0; color: var(--muted); font: inherit; cursor: pointer; }
+  .ver-row button:hover { color: var(--ink); text-decoration: underline; }
+  .update-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 9px 11px; border-radius: 10px; background: rgba(10,132,255,.12); font-size: 12.5px;
+  }
+  .update-bar b { display: block; font-size: 13px; }
+  .update-bar button {
+    flex: none; padding: 6px 11px; border: 0; border-radius: 8px;
+    background: var(--accent); color: #fff; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  }
+  .update-bar button:disabled { opacity: .6; cursor: default; }
+  .home-btn {
+    position: fixed; right: 10px; bottom: 86px; z-index: 1000;
+    width: 34px; height: 34px; border: 0; border-radius: 8px;
+    background: var(--card); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 2px 10px rgba(0,0,0,.18), 0 0 0 .5px var(--line);
+    color: var(--ink); font-size: 17px; line-height: 1; cursor: pointer;
+    display: grid; place-items: center;
+  }
+  .home-btn:hover { background: rgba(118,118,128,.22); }
   .hint { color: var(--muted); font-size: 12.5px; }
   .error { display: none; position: relative; padding: 10px 30px 10px 12px; border-radius: 10px; background: rgba(255,69,58,.1); color: #c4271d; font-size: 13px; }
   .error.show { display: block; }
@@ -173,6 +200,7 @@
   @media (prefers-color-scheme: dark) {
     :root { --ink: #f5f5f7; --muted: #98989d; --line: rgba(255,255,255,.1); --card: rgba(30,30,32,.82); }
     button.real { background: #f5f5f7; color: #1d1d1f; }
+    button.real.active { background: #ff453a; color: #fff; }
     .leaflet-container { background: #323b50; }
     .error { color: #ff6961; }
     .gate { background: rgba(20,20,22,.7); }
@@ -184,6 +212,7 @@
 </head>
 <body>
 <div id="map"></div>
+<button class="home-btn" id="homeBtn" title="Center on your real location" aria-label="Center on your real location">⌖</button>
 
 <div class="gate show" id="gate">
   <div class="gate-card waiting" id="gateCard">
@@ -206,6 +235,11 @@
   </div>
   <div class="body">
     <div class="error" id="error" role="alert"></div>
+
+    <div class="update-bar" id="updateBar" hidden>
+      <div><b id="updateTitle">Update available</b><span id="updateSub">New version ready</span></div>
+      <button id="updateBtn">Update</button>
+    </div>
 
     <div class="now">
       <b id="nowTitle">Real location</b>
@@ -236,8 +270,14 @@
       <div class="empty" id="placesHint">Save up to 5. ✎ renames a spot, × removes it.</div>
     </div>
 
+    <div class="hint">Drag your phone's pin, click the map, or pick a place. Paste an address, coordinates, or Google Maps link to jump straight there.</div>
+  </div>
+  <div class="panel-foot">
     <button class="real" id="real" disabled>Back to real location</button>
-    <div class="hint">Drag your phone's pin, click the map, or pick a place. For an exact spot, paste an address, coordinates or a Google Maps link into the search box. Set it up by cable, then unplug if you like: it keeps going over Wi‑Fi while your iPhone is on the same Wi‑Fi and this computer stays awake.</div>
+    <div class="ver-row">
+      <span id="verTxt">hidemyiphone</span>
+      <button id="checkUpdBtn" type="button">Check for updates</button>
+    </div>
   </div>
 </div>
 
@@ -605,8 +645,26 @@ function centerOnce(lat, lon) {
   map.setView([lat, lon], 15);
 }
 
+function syncRealBtn(active) {
+  const b = $('real');
+  b.disabled = !active;
+  b.classList.toggle('active', !!active);
+  b.textContent = active ? 'Stop faking · Back to real location' : 'At real location';
+}
+
+function renderUpdate(s) {
+  if (s.version) $('verTxt').textContent = `v${s.version}`;
+  const u = s.update;
+  $('updateBar').hidden = !u;
+  if (!u) return;
+  $('updateTitle').textContent = `Update available (v${u.version})`;
+  $('updateSub').textContent = u.notes || (s.can_self_update ? 'Installs & restarts automatically' : 'Run git pull or download latest');
+  $('updateBtn').textContent = s.can_self_update ? 'Update & Restart' : 'Get update';
+}
+
 function render(s) {
   state = s;
+  renderUpdate(s);
   const d = s.device || {};
   const who = [d.name, d.ios && `iOS ${d.ios}`].filter(Boolean).join(' · ');
   if (s.driver_missing && !s.plugged_in && s.connection !== 'wifi') {
@@ -614,6 +672,7 @@ function render(s) {
     gate('win_driver');
     setStatus('warn', 'Needs Apple USB driver');
     $('wifiReady').hidden = true;
+    syncRealBtn(false);
     return;
   }
   if (!s.plugged_in && s.connection === 'wifi-connecting') {
@@ -621,7 +680,7 @@ function render(s) {
     gate(null);
     setStatus('warn', 'Connecting over Wi‑Fi…');
     $('wifiReady').hidden = true;
-    $('real').disabled = false;
+    syncRealBtn(true);
     if (s.wanted && !inFlight) { placeMarker(s.wanted.lat, s.wanted.lon, 'fake pending'); centerOnce(s.wanted.lat, s.wanted.lon); }
     renderNow();
     return;
@@ -631,11 +690,12 @@ function render(s) {
     gate(s.wanted ? 'wifi_lost' : 'unplugged', s.wanted ? s.wifi_error : null);
     setStatus('', s.wanted ? 'Lost your iPhone' : 'No phone plugged in');
     $('wifiReady').hidden = true;
+    syncRealBtn(!!s.wanted);
     if (!inFlight && !s.wanted) removeMarker();
     if (!s.wanted) lastLabel = null;
     return;
   }
-  if (d.needs) { stopLockedRetry(); gate(d.needs, d.error); setStatus('warn', 'Phone needs setup'); $('wifiReady').hidden = true; return; }
+  if (d.needs) { stopLockedRetry(); gate(d.needs, d.error); setStatus('warn', 'Phone needs setup'); $('wifiReady').hidden = true; syncRealBtn(false); return; }
   gate(lockedMove ? 'locked' : null);
   $('wifiReady').hidden = !(s.plugged_in && s.wifi_ready);
 
@@ -645,12 +705,12 @@ function render(s) {
     setStatus('warn', s.wifi_error || 'Putting your fake spot back…');
     placeMarker(s.wanted.lat, s.wanted.lon, 'fake pending');
     centerOnce(s.wanted.lat, s.wanted.lon);
-    $('real').disabled = false;
+    syncRealBtn(true);
     renderNow();
     return;
   }
   setStatus(s.spoofing ? 'ok' : 'idle', s.spoofing ? `Faking ${via} · ${who}` : `Connected ${via} · ${who}`);
-  $('real').disabled = !s.spoofing && !s.wanted;
+  syncRealBtn(s.spoofing || s.wanted);
 
   if (s.spoofing) {
     if (!inFlight) placeMarker(s.location.lat, s.location.lon, 'fake');
@@ -694,9 +754,57 @@ async function stopFaking() {
     lastLabel = null;
     render(await api('/api/clear', {}, 30000));
     if (Array.isArray(realLoc)) map.flyTo(realLoc, 15, { duration: 1 });
+    else locateReal();
   } catch (e) { showError(e.message); refresh(true); }
 }
 $('real').onclick = stopFaking;
+
+$('homeBtn').onclick = () => {
+  if (Array.isArray(realLoc)) map.flyTo(realLoc, 15, { duration: 0.9 });
+  else if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(p => {
+      realLoc = [p.coords.latitude, p.coords.longitude];
+      map.flyTo(realLoc, 15, { duration: 0.9 });
+      if (!state.spoofing) { placeMarker(...realLoc, ''); renderNow(); }
+    }, () => { realLoc = 'denied'; showError('Location permission denied in browser.'); }, { enableHighAccuracy: true, timeout: 10000 });
+  }
+};
+
+$('updateBtn').onclick = async () => {
+  if (!state.can_self_update) {
+    if (state.update?.url) window.open(state.update.url, '_blank', 'noopener');
+    return;
+  }
+  $('updateBtn').disabled = true;
+  $('updateBtn').textContent = 'Updating…';
+  setStatus('warn', 'Downloading update & restarting…');
+  try {
+    await api('/api/update', {}, 70000);
+    $('updateSub').textContent = 'Restarting HideMyiPhone with the new version…';
+  } catch (e) {
+    showError(e.message);
+    $('updateBtn').disabled = false;
+    $('updateBtn').textContent = 'Update & Restart';
+  }
+};
+
+$('checkUpdBtn').onclick = async () => {
+  const b = $('checkUpdBtn');
+  b.textContent = 'Checking…';
+  try {
+    const res = await api('/api/check-update', {});
+    if (res.update) {
+      state.update = res.update;
+      renderUpdate(state);
+      b.textContent = `v${res.update.version} available`;
+    } else {
+      b.textContent = 'Up to date';
+      setTimeout(() => { b.textContent = 'Check for updates'; }, 2500);
+    }
+  } catch {
+    b.textContent = 'Check for updates';
+  }
+};
 
 function row(title, sub, onClick) {
   const b = document.createElement('button');

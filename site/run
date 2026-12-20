@@ -30,6 +30,10 @@ if ! curl -fSL --progress-bar "$URL" -o "$TMP/$ASSET"; then
   exit 1
 fi
 
+# Close an older running copy cleanly before replacing the bundle (works for updates too).
+osascript -e 'tell application "HideMyiPhone" to quit' 2>/dev/null || true
+sleep 0.5
+
 echo "Installing to ~/Applications/HideMyiPhone.app..."
 mkdir -p "$HOME/Applications"
 ditto -x -k "$TMP/$ASSET" "$TMP/out"
