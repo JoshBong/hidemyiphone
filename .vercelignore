@@ -1,0 +1,5 @@
+# Only the public download website and Vercel config are deployed.
+*
+!site/
+!site/**
+!vercel.json

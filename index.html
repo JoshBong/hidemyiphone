@@ -31,7 +31,25 @@
     border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,.18), 0 0 0 .5px var(--line);
   }
   .head { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
+  .head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .title { font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+  .wifi-pill {
+    font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
+    background: rgba(48,209,88,.14); color: #1f8a3d; white-space: nowrap;
+  }
+  @media (prefers-color-scheme: dark) { .wifi-pill { color: #30d158; } }
+  .stepper {
+    display: inline-flex; align-items: center; gap: 4px; padding: 4px; margin-bottom: 18px;
+    border-radius: 999px; background: rgba(118,118,128,.14); font-size: 12px; font-weight: 600;
+  }
+  .stepper span { padding: 4px 10px; border-radius: 999px; color: var(--muted); }
+  .stepper span.active { background: var(--card); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .stepper span.done { color: #1f8a3d; }
+  @media (prefers-color-scheme: dark) { .stepper span.done { color: #30d158; } }
+  .gate-card .btn-primary-link {
+    display: inline-block; margin-top: 16px; padding: 10px 18px; border-radius: 10px;
+    background: var(--accent); color: #fff; font: inherit; font-weight: 600; text-decoration: none;
+  }
   .status { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: var(--muted); font-size: 13px; }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--off); flex: none; }
   .dot.ok { background: var(--ok); } .dot.warn { background: var(--warn); } .dot.idle { background: var(--accent); }
@@ -180,11 +198,14 @@
 
 <div class="panel">
   <div class="head">
-    <div class="title">hidemyiphone</div>
-    <div class="status"><span class="dot" id="dot"></span><span id="statusText">Looking for your phone…</span></div>
+    <div class="head-row">
+      <div class="title">hidemyiphone</div>
+      <span class="wifi-pill" id="wifiReady" hidden>Wi‑Fi ready · safe to unplug</span>
+    </div>
+    <div class="status"><span class="dot" id="dot"></span><span id="statusText" aria-live="polite">Looking for your phone…</span></div>
   </div>
   <div class="body">
-    <div class="error" id="error"></div>
+    <div class="error" id="error" role="alert"></div>
 
     <div class="now">
       <b id="nowTitle">Real location</b>
@@ -223,6 +244,10 @@
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// This page is served two ways: by the program itself (localhost), or from the website.
+// On the website it still talks to the program running on this computer.
+const HOSTED = !['localhost', '127.0.0.1'].includes(location.hostname);
+const API = HOSTED ? 'http://localhost:8000' : '';
 
 // The map libraries come from the internet. Without them nothing below can run, so say so plainly.
 if (!window.L) {
@@ -238,25 +263,29 @@ const map = L.map('map', {
 L.control.zoom({ position: 'bottomright' }).addTo(map);
 // Basemap: OpenFreeMap vector tiles recolored to an Apple Maps palette (follows system light/dark).
 // If the vector map can't load (no WebGL, blocked tiles), fall back to Esri's muted gray raster map.
-const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+let dark = darkMQ.matches;
 map.setMaxZoom(19);
 
-const APPLE = dark ? {
-  land: '#323b50', resid: '#363f56', area: '#3a4359', water: '#1f2b6b', park: '#2c5644',
-  bldg: '#434d66', bldgLine: '#4f5a75', minor: '#556079', major: '#6e7895', roadCase: '#2b3244',
-  hwy: '#8c87a0', hwyCase: '#2b3244', rail: '#4a5370', boundary: '#6b7390',
-  text: '#e8eaf2', poiText: '#b9c0d6', waterText: '#8ea6ff', halo: 'rgba(25,30,45,.85)',
-} : {
-  land: '#f3f1ec', resid: '#efede7', area: '#ebe8e1', water: '#a6d1f5', park: '#cbe6b8',
-  bldg: '#e5e2da', bldgLine: '#d9d5cc', minor: '#ffffff', major: '#ffffff', roadCase: '#ddd8cf',
-  hwy: '#ffd98e', hwyCase: '#e6b866', rail: '#cfcbc3', boundary: '#b3b0aa',
-  text: '#3a3a3c', poiText: '#6e6e73', waterText: '#3f78c2', halo: 'rgba(255,255,255,.9)',
+const PALETTES = {
+  dark: {
+    land: '#323b50', resid: '#363f56', area: '#3a4359', water: '#1f2b6b', park: '#2c5644',
+    bldg: '#434d66', bldgLine: '#4f5a75', minor: '#556079', major: '#6e7895', roadCase: '#2b3244',
+    hwy: '#8c87a0', hwyCase: '#2b3244', rail: '#4a5370', boundary: '#6b7390',
+    text: '#e8eaf2', poiText: '#b9c0d6', waterText: '#8ea6ff', halo: 'rgba(25,30,45,.85)',
+  },
+  light: {
+    land: '#f3f1ec', resid: '#efede7', area: '#ebe8e1', water: '#a6d1f5', park: '#cbe6b8',
+    bldg: '#e5e2da', bldgLine: '#d9d5cc', minor: '#ffffff', major: '#ffffff', roadCase: '#ddd8cf',
+    hwy: '#ffd98e', hwyCase: '#e6b866', rail: '#cfcbc3', boundary: '#b3b0aa',
+    text: '#3a3a3c', poiText: '#6e6e73', waterText: '#3f78c2', halo: 'rgba(255,255,255,.9)',
+  },
 };
 
 function appleize(ml) {
   const set = (id, k, v) => { try { ml.setPaintProperty(id, k, v); } catch {} };
   const hide = id => { try { ml.setLayoutProperty(id, 'visibility', 'none'); } catch {} };
-  const P = APPLE;
+  const P = dark ? PALETTES.dark : PALETTES.light;
   for (const { id, type } of ml.getStyle().layers) {
     if (id === 'background') set(id, 'background-color', P.land);
     // Hidden for an Apple-calm look: 3D blocks, one-way arrows, and the dense bus/shop icon layers.
@@ -303,6 +332,7 @@ function useFallbackMap() {
   // Recolor as soon as the style is usable; several events can be "first" depending on load order.
   const tryStyle = () => { if (!styled && ml.getStyle()?.layers?.length) { styled = true; appleize(ml); } };
   ['style.load', 'styledata', 'load', 'idle'].forEach(ev => ml.on(ev, tryStyle));
+  darkMQ.addEventListener('change', e => { dark = e.matches; if (styled) appleize(ml); });
   // "idle" also fires when every tile failed, so only a real vector tile arriving counts as working.
   ml.on('data', e => { if (e.dataType === 'source' && e.sourceId === 'openmaptiles' && e.tile) gotTile = true; });
   setTimeout(() => {
@@ -318,6 +348,7 @@ const icon = L.divIcon({ className: '', html: '<div class="pin"></div>', iconSiz
 let marker = null, realLoc = null, locating = false, lastLabel = null, state = {};
 let dragging = false;  // while you hold the pin, status updates must not yank it back
 let centered = false;  // the map jumps to your faked spot once, then leaves the view to you
+let demo = false;      // ?preview=demo: sample data, no phone
 
 function pinClass(cls) {
   const el = marker?.getElement()?.querySelector('.pin');
@@ -353,10 +384,18 @@ let inFlight = false, queued = null;
 let lockedMove = null, lockedUntil = 0, lockedTimer = null;
 
 async function send(lat, lon) {
+  lat = Math.max(-90, Math.min(90, lat));
+  lon = ((((lon + 180) % 360) + 360) % 360) - 180;
+  if (demo) {
+    const spot = { lat, lon };
+    render({ ...state, spoofing: true, wanted: spot, location: spot });
+    return;
+  }
   placeMarker(lat, lon, 'fake pending');
   if (inFlight) { queued = [lat, lon]; return; }
   inFlight = true;
-  setStatus('warn', state.spoofing ? 'Moving your phone…' : 'Connecting to your phone… (first move takes a bit)');
+  let needsRefresh = false;
+  setStatus('warn', state.spoofing ? 'Moving your phone…' : 'Connecting to your phone…');
   try {
     const s = await api('/api/set', { lat, lon }, 200000);  // the first connect can take a couple of minutes
     stopLockedRetry();
@@ -365,10 +404,11 @@ async function send(lat, lon) {
   } catch (e) {
     if (e.code === 'locked') waitForUnlock(lat, lon);
     else { stopLockedRetry(); showError(e.message); }
-    refresh(true);
+    needsRefresh = true;
   } finally {
     inFlight = false;
     if (queued) { const [a, b] = queued; queued = null; send(a, b); }
+    else if (needsRefresh) refresh(true);
   }
 }
 
@@ -393,15 +433,18 @@ function stopLockedRetry() {
   if ($('gateBody').dataset.key === 'locked') gate(null);
 }
 
-// code 'offline' = the server didn't answer at all; anything else = it answered with an error.
+// code 'offline' = server unreachable; 'timeout' = request timed out; anything else = server error.
 async function api(path, body, timeoutMs = 15000) {
   let r;
   try {
-    r = await fetch(path, {
+    r = await fetch(API + path, {
       ...(body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {}),
       signal: AbortSignal.timeout(timeoutMs),
     });
-  } catch {
+  } catch (err) {
+    if (err?.name === 'TimeoutError') {
+      throw Object.assign(new Error('That took too long. Check your cable or Wi‑Fi and try again.'), { code: 'timeout' });
+    }
     throw Object.assign(new Error('Can’t reach hidemyiphone on this computer. Is it still running?'), { code: 'offline' });
   }
   let data = {};
@@ -422,11 +465,25 @@ function showError(msg) {
   $('error').append(x);
 }
 
+const stepperHtml = step => `<div class="stepper" aria-label="Setup step ${step} of 3">` +
+  ['1. Plug in', '2. Tap Trust', '3. Developer Mode'].map((label, i) => {
+    const n = i + 1;
+    const cls = n < step ? 'done' : n === step ? 'active' : '';
+    return `<span class="${cls}">${label}</span>`;
+  }).join('') + `</div>`;
+
 const GATES = {
-  unplugged: ['Plug in your iPhone', '<p>Connect it to this computer with a cable and unlock it.</p>', true],
-  trust: ['Tap Trust on your iPhone', '<p>Unlock it, tap <b>Trust</b>, and enter your passcode.</p>', true],
-  retrust: ['Your iPhone said Don’t Trust', '<p>Unplug it, plug it back in, and tap <b>Trust</b> this time.</p>', true],
-  developer_mode: ['Turn on Developer Mode', `
+  win_driver: ['Install Apple Devices first', `<p>Windows needs Apple’s free <b>Apple Devices</b> app once so it can talk to your iPhone over USB.</p>
+      <a class="btn-primary-link" href="https://apps.microsoft.com/detail/9np83lwlpz9k" target="_blank" rel="noopener">Open in Microsoft Store</a>
+      <p class="gate-note">This page moves on by itself as soon as it finishes installing.</p>`, true],
+  unplugged: ['Plug in your iPhone', `${stepperHtml(1)}<p>Connect it to this computer with a cable and unlock it. After setup, you can unplug and keep going over Wi‑Fi.</p>`, true],
+  trust: ['Tap Trust on your iPhone', `${stepperHtml(2)}<p>Unlock it, tap <b>Trust</b>, and enter your passcode. This page moves on by itself.</p>
+      <div class="steps" style="margin-top:18px"><div class="step"><div class="phone"><div class="scr home dim">
+        <div class="alert"><b>Trust This Computer?</b><p>Your settings and data will be accessible from this computer when connected.</p>
+        <div class="btns"><span>Don’t Trust</span><span class="hl">Trust</span></div></div>
+      </div></div></div></div>`, true],
+  retrust: ['Your iPhone said Don’t Trust', `${stepperHtml(2)}<p>Unplug it, plug it back in, and tap <b>Trust</b> this time.</p>`, true],
+  developer_mode: ['Turn on Developer Mode', `${stepperHtml(3)}
     <p>One-time setup on your iPhone. It takes about a minute, and it stays on after that.</p>
     <div class="steps">
       <div class="step">
@@ -504,7 +561,8 @@ const GATES = {
       <p style="margin-top:8px;font-size:13px">Your fake spot is remembered and goes back on as soon as it reconnects.
       Until then your iPhone may drift back to its real location.</p>
       <button class="btn-ghost" onclick="stopFaking()">Stop faking</button>`, true],
-  server: ['hidemyiphone isn’t running', '<p>Start it again on this computer (<code>python hidemyiphone.py</code>). This page reconnects by itself.</p>', false],
+  server: ['hidemyiphone isn’t running', '<p>Start it again on this computer (<code>python hidemyiphone.py</code>). This page reconnects by itself.</p>'
+    + (HOSTED ? '<p style="margin-top:8px;font-size:13px">If your browser asks to let this site connect to apps on this computer, choose Allow.</p>' : ''), false],
 };
 function gate(key, extra) {
   $('gate').classList.toggle('show', !!key);
@@ -526,7 +584,7 @@ function renderNow() {
   const full = placesCount >= MAX_PLACES;
   $('saveBtn').disabled = full;
   $('saveBtn').textContent = full ? `${MAX_PLACES} of ${MAX_PLACES} saved. Remove one (×) to save this spot.` : '☆ Save this spot';
-  $('fmTip').hidden = !state.spoofing || localStorage.getItem('fmTipSeen') === '1';
+  $('fmTip').hidden = demo || !state.spoofing || localStorage.getItem('fmTipSeen') === '1';  // demo: keep the one-time tip out of the picture
   if (state.spoofing) {
     const { lat, lon } = state.location;
     // After a reload the name is gone, so recognise a saved spot by its coordinates.
@@ -551,23 +609,35 @@ function render(s) {
   state = s;
   const d = s.device || {};
   const who = [d.name, d.ios && `iOS ${d.ios}`].filter(Boolean).join(' · ');
+  if (s.driver_missing && !s.plugged_in && s.connection !== 'wifi') {
+    stopLockedRetry();
+    gate('win_driver');
+    setStatus('warn', 'Needs Apple USB driver');
+    $('wifiReady').hidden = true;
+    return;
+  }
   if (!s.plugged_in && s.connection === 'wifi-connecting') {
+    stopLockedRetry();
     gate(null);
-    setStatus('warn', 'Cable unplugged · switching to Wi‑Fi…');
+    setStatus('warn', 'Connecting over Wi‑Fi…');
+    $('wifiReady').hidden = true;
     $('real').disabled = false;
     if (s.wanted && !inFlight) { placeMarker(s.wanted.lat, s.wanted.lon, 'fake pending'); centerOnce(s.wanted.lat, s.wanted.lon); }
     renderNow();
     return;
   }
   if (!s.plugged_in && s.connection !== 'wifi') {
+    stopLockedRetry();
     gate(s.wanted ? 'wifi_lost' : 'unplugged', s.wanted ? s.wifi_error : null);
     setStatus('', s.wanted ? 'Lost your iPhone' : 'No phone plugged in');
+    $('wifiReady').hidden = true;
     if (!inFlight && !s.wanted) removeMarker();
     if (!s.wanted) lastLabel = null;
     return;
   }
-  if (d.needs) { gate(d.needs, d.error); setStatus('warn', 'Phone needs setup'); return; }
+  if (d.needs) { stopLockedRetry(); gate(d.needs, d.error); setStatus('warn', 'Phone needs setup'); $('wifiReady').hidden = true; return; }
   gate(lockedMove ? 'locked' : null);
+  $('wifiReady').hidden = !(s.plugged_in && s.wifi_ready);
 
   const via = s.connection === 'wifi' ? 'over Wi‑Fi' : 'by cable';
   if (!s.spoofing && s.wanted && !inFlight) {
@@ -580,7 +650,7 @@ function render(s) {
     return;
   }
   setStatus(s.spoofing ? 'ok' : 'idle', s.spoofing ? `Faking ${via} · ${who}` : `Connected ${via} · ${who}`);
-  $('real').disabled = !s.spoofing;
+  $('real').disabled = !s.spoofing && !s.wanted;
 
   if (s.spoofing) {
     if (!inFlight) placeMarker(s.location.lat, s.location.lon, 'fake');
@@ -611,13 +681,20 @@ function go(lat, lon, label, zoom = 16) {
 map.on('click', e => { if ((state.plugged_in || state.connection === 'wifi') && !state.device?.needs) { lastLabel = null; send(e.latlng.lat, e.latlng.lng); } });
 
 async function stopFaking() {
+  if (demo) {
+    lastLabel = null;
+    render({ ...state, spoofing: false, wanted: null, location: null });
+    return;
+  }
+  queued = null;
+  stopLockedRetry();
   $('real').disabled = true;
   setStatus('warn', 'Restoring real location…');
   try {
     lastLabel = null;
     render(await api('/api/clear', {}, 30000));
     if (Array.isArray(realLoc)) map.flyTo(realLoc, 15, { duration: 1 });
-  } catch (e) { showError(e.message); }
+  } catch (e) { showError(e.message); refresh(true); }
 }
 $('real').onclick = stopFaking;
 
@@ -685,7 +762,10 @@ async function search(text) {
   box.textContent = 'Searching…';
   try {
     const c = map.getCenter();  // bias toward what's on screen
-    const r = await fetch(`https://photon.komoot.io/api/?limit=6&lat=${c.lat}&lon=${c.lng}&q=${encodeURIComponent(text)}`);
+    const r = await fetch(`https://photon.komoot.io/api/?limit=6&lat=${c.lat}&lon=${c.lng}&q=${encodeURIComponent(text)}`, {
+      signal: AbortSignal.timeout(8000),
+    });
+    if (!r.ok) throw new Error('Search failed');
     const { features = [] } = await r.json();
     if (seq !== searchSeq) return;  // a newer search already started
     box.textContent = features.length ? '' : 'No matches.';
@@ -703,7 +783,7 @@ async function search(text) {
 $('q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => search($('q').value.trim()), 300); });
 $('q').addEventListener('keydown', e => {
   if (e.key === 'Enter') { clearTimeout(searchTimer); firstHit ? firstHit() : search($('q').value.trim()); }
-  if (e.key === 'Escape') { $('q').value = ''; $('results').textContent = ''; }
+  if (e.key === 'Escape') { $('q').value = ''; $('results').textContent = ''; firstHit = null; }
 });
 
 const MAX_PLACES = 5;
@@ -717,6 +797,7 @@ function placeAction(cls, text, title, onClick) {
 }
 
 async function placesCall(path, body) {
+  if (demo) return;
   try { renderPlaces(await api(path, body)); }
   catch (e) { showError(e.message); }
 }
@@ -734,9 +815,9 @@ function renameInline(wrap, name) {
     done = true;
     const next = input.value.trim();
     if (next && next !== name) placesCall('/api/places/rename', { old: name, new: next });
-    else api('/api/places').then(renderPlaces);
+    else renderPlaces(savedPlaces);
   };
-  input.onkeydown = e => { if (e.key === 'Escape') { done = true; api('/api/places').then(renderPlaces); } };
+  input.onkeydown = e => { if (e.key === 'Escape') { done = true; renderPlaces(savedPlaces); } };
   input.onblur = () => f.requestSubmit();
   wrap.appendChild(f);
   input.focus(); input.select();
@@ -775,7 +856,7 @@ $('saveBtn').onclick = () => {
 $('saveForm').onsubmit = async e => {
   e.preventDefault();
   const name = $('saveName').value.trim();
-  if (!name || !state.location) return;
+  if (!name || !state.location || demo) return;
   try {
     renderPlaces(await api('/api/places/save', { name, lat: state.location.lat, lon: state.location.lon }));
     lastLabel = name;
@@ -788,8 +869,15 @@ $('saveName').addEventListener('keydown', e => { if (e.key === 'Escape') { $('sa
 api('/api/places').then(renderPlaces).catch(() => {});
 
 // ?preview=developer_mode (or trust, unplugged…) shows a setup screen without a phone, for checking the walkthrough.
+// ?preview=demo shows the page as it looks while faking, with sample data and no phone (used for screenshots).
 const preview = new URLSearchParams(location.search).get('preview');
-if (preview) {
+if (preview === 'demo') {
+  const spot = { lat: 48.85837, lon: 2.29448 };
+  lastLabel = 'Eiffel Tower';
+  demo = true;
+  render({ plugged_in: true, connection: 'usb', spoofing: true, wanted: spot, location: spot, device: { name: 'iPhone', ios: '27.2' } });
+}
+else if (preview) {
   gate(preview === 'map' ? null : preview);
   const q = new URLSearchParams(location.search);
   if (preview === 'map') map.setView([+(q.get('lat') ?? 48.8584), +(q.get('lon') ?? 2.2945)], +(q.get('z') ?? 15));

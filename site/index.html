@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>hidemyiphone</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+      integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+        integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css"
+      integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="">
+<script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"
+        integrity="sha384-X6kbdejl82fAIaiA17OIV7LfhWyT6rQvwuUjE6h1+vcrMM+DMjVkzy6lgHDrNksF" crossorigin=""></script>
+<script src="https://unpkg.com/@maplibre/maplibre-gl-leaflet@0.1.4/leaflet-maplibre-gl.js"
+        integrity="sha384-tXYNKOHx4T02jMP7YYCtBxPIv1B5gaA5mcVPBzqMp6d7VzWzxJgI2aWF/nJLrQdS" crossorigin=""></script>
+<style>
+  :root {
+    --ink: oklch(0.21 0.008 260);
+    --muted: oklch(0.50 0.010 260);
+    --line: oklch(0.21 0.008 260 / 0.09);
+    --line-strong: oklch(0.21 0.008 260 / 0.16);
+    --surface: oklch(0.985 0.004 85 / 0.90);
+    --surface-solid: oklch(0.985 0.004 85);
+    --chip: oklch(0.21 0.010 260 / 0.07);
+    --chip-hover: oklch(0.21 0.010 260 / 0.12);
+    --accent: oklch(0.58 0.21 255);
+    --accent-soft: oklch(0.58 0.21 255 / 0.12);
+    --ok: oklch(0.67 0.19 148);
+    --ok-soft: oklch(0.67 0.19 148 / 0.13);
+    --warn-soft: oklch(0.74 0.17 70 / 0.14);
+    --shadow-lg: 0 28px 70px oklch(0.15 0.02 260 / 0.24), 0 0 0 0.5px oklch(0.15 0.02 260 / 0.12);
+    --shadow-md: 0 12px 36px oklch(0.15 0.02 260 / 0.16), 0 0 0 0.5px var(--line);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --ink: oklch(0.95 0.005 260);
+      --muted: oklch(0.70 0.010 260);
+      --line: oklch(0.96 0.005 260 / 0.10);
+      --line-strong: oklch(0.96 0.005 260 / 0.18);
+      --surface: oklch(0.22 0.010 260 / 0.88);
+      --surface-solid: oklch(0.22 0.010 260);
+      --chip: oklch(0.96 0.005 260 / 0.09);
+      --chip-hover: oklch(0.96 0.005 260 / 0.15);
+      --accent: oklch(0.65 0.20 255);
+      --accent-soft: oklch(0.65 0.20 255 / 0.18);
+      --ok: oklch(0.72 0.19 148);
+      --ok-soft: oklch(0.72 0.19 148 / 0.16);
+      --warn-soft: oklch(0.77 0.16 70 / 0.16);
+      --shadow-lg: 0 30px 80px oklch(0.05 0.01 260 / 0.55), 0 0 0 0.5px oklch(0.95 0.01 260 / 0.14);
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden;
+    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+  button { font: inherit; color: inherit; }
+  [hidden] { display: none !important; }
+
+  #map { position: fixed; inset: 0; }
+  .leaflet-container { background: #f3f1ec; }
+  @media (prefers-color-scheme: dark) { .leaflet-container { background: #323b50; } }
+
+  .card {
+    position: fixed; top: 18px; left: 18px; z-index: 1000;
+    width: min(392px, calc(100vw - 36px));
+    max-height: calc(100vh - 36px);
+    overflow-y: auto;
+    background: var(--surface);
+    backdrop-filter: blur(26px) saturate(1.6); -webkit-backdrop-filter: blur(26px) saturate(1.6);
+    border-radius: 20px;
+    box-shadow: var(--shadow-lg);
+    padding: 22px 22px 20px;
+  }
+  .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .brand-mark { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
+  .brand-dot {
+    width: 11px; height: 11px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+  .os-tabs { display: inline-flex; padding: 2px; border-radius: 9px; background: var(--chip); gap: 2px; }
+  .os-tab {
+    padding: 4px 9px; border: 0; border-radius: 7px; background: transparent;
+    font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .os-tab.active { background: var(--surface-solid); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
+
+  h1 { margin: 18px 0 8px; font-size: 27px; line-height: 1.12; font-weight: 700; letter-spacing: -0.03em; }
+  .sub { margin: 0 0 18px; font-size: 14px; color: var(--muted); line-height: 1.48; }
+
+  .cmd-box {
+    border-radius: 13px; background: var(--chip);
+    padding: 12px; border: 0.5px solid var(--line);
+  }
+  .cmd-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+  .cmd-label { font-size: 12px; font-weight: 600; color: var(--muted); }
+  .cmd-badge {
+    font-size: 11.5px; font-weight: 600; color: oklch(0.45 0.16 148);
+    background: var(--ok-soft); padding: 2px 8px; border-radius: 999px;
+  }
+  @media (prefers-color-scheme: dark) { .cmd-badge { color: var(--ok); } }
+  .cmd-code {
+    display: block; padding: 9px 10px; border-radius: 8px;
+    background: var(--surface-solid); border: 0.5px solid var(--line);
+    font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: var(--ink); word-break: break-all; margin-bottom: 10px;
+  }
+  .btn-primary {
+    display: flex; align-items: center; justify-content: center; gap: 8px;
+    width: 100%; padding: 11px 14px; border: 0; border-radius: 11px;
+    background: var(--accent); color: #fff; font-weight: 650; font-size: 14px;
+    text-decoration: none; cursor: pointer; transition: filter 0.15s, transform 0.12s;
+  }
+  .btn-primary:hover { filter: brightness(1.06); }
+  .btn-primary:active { transform: scale(0.99); }
+  .btn-primary.copied { background: var(--ok); }
+  .btn-secondary {
+    display: flex; align-items: center; justify-content: center; gap: 6px;
+    width: 100%; margin-top: 8px; padding: 9px 12px; border: 0.5px solid var(--line-strong);
+    border-radius: 10px; background: transparent; color: var(--ink); font-size: 13px; font-weight: 600;
+    cursor: pointer; transition: background 0.15s;
+  }
+  .btn-secondary:hover { background: var(--chip); }
+
+  .micro-steps {
+    margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 6px;
+    font-size: 12.5px; color: var(--muted);
+  }
+  .micro-steps li { display: flex; align-items: flex-start; gap: 8px; }
+  .micro-steps li > span:last-child { min-width: 0; }
+  .micro-steps .num {
+    flex: none; width: 18px; height: 18px; border-radius: 50%;
+    background: var(--chip); color: var(--ink);
+    display: inline-grid; place-items: center; font-size: 11px; font-weight: 700;
+  }
+  .dmg-box {
+    margin-top: 10px; padding: 11px 12px; border-radius: 11px;
+    background: var(--warn-soft); font-size: 12.5px; color: var(--ink); line-height: 1.45;
+  }
+  .dmg-links { display: flex; gap: 8px; margin-bottom: 8px; }
+  .dmg-links a {
+    flex: 1; text-align: center; padding: 7px 8px; border-radius: 8px;
+    background: var(--surface-solid); border: 0.5px solid var(--line-strong);
+    color: var(--ink); text-decoration: none; font-weight: 600; font-size: 12px;
+  }
+  .dmg-links a:hover { background: var(--chip-hover); }
+
+  .iphone-notice { padding: 15px; border-radius: 14px; background: var(--chip); }
+  .iphone-notice h2 { margin: 0 0 6px; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
+  .iphone-notice p { margin: 0 0 14px; font-size: 13.5px; color: var(--muted); }
+
+  .try-strip { margin-top: 16px; padding-top: 14px; border-top: 0.5px solid var(--line); }
+  .try-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+  .try-head span { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .try-head small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .spot-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+  .spot-pill {
+    padding: 6px 11px; border: 0; border-radius: 999px;
+    background: var(--chip); font-size: 12.5px; font-weight: 550; cursor: pointer;
+    transition: background 0.15s, color 0.15s;
+  }
+  .spot-pill:hover { background: var(--chip-hover); }
+  .spot-pill.active { background: var(--ink); color: var(--surface-solid); }
+
+  .foot-links {
+    margin-top: 14px; padding-top: 12px; border-top: 0.5px solid var(--line);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 12px; color: var(--muted);
+  }
+  .foot-links a { color: var(--muted); text-decoration: none; font-weight: 550; }
+  .foot-links a:hover { color: var(--ink); text-decoration: underline; }
+
+  .map-toast {
+    position: fixed; top: 18px; right: 18px; z-index: 1000;
+    padding: 8px 14px; border-radius: 999px;
+    background: var(--surface); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    box-shadow: var(--shadow-md); font-size: 12.5px; font-weight: 550;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .pulse-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 0 4px var(--accent-soft);
+  }
+
+  .pin { position: relative; width: 22px; height: 22px; }
+  .pin::before {
+    content: ""; position: absolute; inset: 0; border-radius: 50%;
+    background: var(--accent); border: 3px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,0.35);
+  }
+  .pin::after {
+    content: ""; position: absolute; inset: -14px; border-radius: 50%;
+    background: rgba(10,132,255,0.28); animation: pulse 2s ease-out infinite; z-index: -1;
+  }
+  @keyframes pulse { from { transform: scale(0.4); opacity: 1; } to { transform: scale(1.45); opacity: 0; } }
+
+  @media (max-width: 640px) {
+    .map-toast { display: none; }
+    .card {
+      top: auto; bottom: 0; left: 0; width: 100%; max-height: 78vh;
+      border-radius: 20px 20px 0 0; padding: 18px 18px 22px;
+    }
+    h1 { font-size: 23px; margin-top: 14px; }
+  }
+</style>
+</head>
+<body>
+<div id="map"></div>
+
+<aside class="card">
+  <div class="brand-row">
+    <div class="brand-mark"><span class="brand-dot"></span> hidemyiphone</div>
+    <div class="os-tabs" role="tablist" aria-label="Choose your device">
+      <button class="os-tab active" data-os="mac">Mac</button>
+      <button class="os-tab" data-os="win">Windows</button>
+      <button class="os-tab" data-os="ios">iPhone</button>
+    </div>
+  </div>
+
+  <h1>Put your iPhone anywhere on the map.</h1>
+  <p class="sub">Click a spot on your computer and Find My, Maps, and every app on your iPhone moves there. Set up once with a cable, then unplug over Wi‑Fi.</p>
+
+  <div id="osMac">
+    <div class="cmd-box">
+      <div class="cmd-top">
+        <span class="cmd-label">Fastest on Mac (10 seconds)</span>
+        <span class="cmd-badge">No Apple warning</span>
+      </div>
+      <code class="cmd-code">curl -fsSL https://hidemyiphone.joshhuang.me/run | sh</code>
+      <button class="btn-primary" id="copyMacCmd">Copy install command</button>
+      <ol class="micro-steps">
+        <li><span class="num">1</span><span>Press <b>⌘ Space</b>, type <b>Terminal</b>, hit Enter</span></li>
+        <li><span class="num">2</span><span>Paste with <b>⌘ V</b> and hit Enter (app opens itself)</span></li>
+      </ol>
+    </div>
+    <button class="btn-secondary" id="toggleDmg">Or download Mac app (.dmg)</button>
+    <div class="dmg-box" id="dmgBox" hidden>
+      <div class="dmg-links">
+        <a href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-mac-arm64.dmg">Apple Silicon (M1–M4)</a>
+        <a href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-mac-x64.dmg">Intel Mac</a>
+      </div>
+      Because this app isn't notarized with Apple, macOS will block the .dmg once. Open <b>System Settings → Privacy &amp; Security</b>, scroll down, and click <b>Open Anyway</b>.
+    </div>
+  </div>
+
+  <div id="osWin" hidden>
+    <div class="cmd-box">
+      <div class="cmd-top">
+        <span class="cmd-label">Windows 10 / 11 (64-bit)</span>
+        <span class="cmd-badge">Standalone .exe</span>
+      </div>
+      <a class="btn-primary" href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-win-x64.exe">Download HideMyiPhone.exe</a>
+      <ol class="micro-steps">
+        <li><span class="num">1</span><span>If Windows SmartScreen appears, click <b>More info → Run anyway</b></span></li>
+        <li><span class="num">2</span><span>Needs Apple's free <b>Apple Devices</b> app installed for USB</span></li>
+      </ol>
+    </div>
+  </div>
+
+  <div id="osIos" hidden>
+    <div class="iphone-notice">
+      <h2>Open this link on your Mac or PC</h2>
+      <p>Apple requires plugging your iPhone into a computer once to start location simulation. Send this link to your laptop to set it up in a minute, then you can unplug over Wi‑Fi.</p>
+      <button class="btn-primary" id="copyLinkBtn">Copy hidemyiphone.joshhuang.me</button>
+    </div>
+  </div>
+
+  <div class="try-strip">
+    <div class="try-head">
+      <span>Try the live map</span>
+      <small id="webCoords">48.85837, 2.29448</small>
+    </div>
+    <div class="spot-pills" id="webSpots"></div>
+  </div>
+
+  <div class="foot-links">
+    <span>Runs locally on your computer</span>
+    <a href="https://github.com/JoshBong/hidemyiphone" target="_blank" rel="noopener">GitHub</a>
+  </div>
+</aside>
+
+<div class="map-toast">
+  <span class="pulse-dot"></span>
+  <span id="mapToastTxt">Preview pin: Eiffel Tower (48.85837, 2.29448)</span>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+
+const SPOTS = {
+  'Eiffel Tower': [48.85837, 2.29448],
+  'Times Square': [40.75800, -73.98550],
+  'Shibuya Crossing': [35.65952, 139.70055],
+  'Taipei 101': [25.03396, 121.56447],
+};
+
+// Auto-detect visitor OS (iPhone/iPad, Windows, or Mac)
+function detectOS() {
+  const ua = navigator.userAgent || '';
+  if (/iPhone|iPad|iPod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'ios';
+  if (/Win/i.test(ua)) return 'win';
+  return 'mac';
+}
+
+function selectOS(os) {
+  document.querySelectorAll('.os-tab').forEach(t => t.classList.toggle('active', t.dataset.os === os));
+  $('osMac').hidden = os !== 'mac';
+  $('osWin').hidden = os !== 'win';
+  $('osIos').hidden = os !== 'ios';
+}
+document.querySelectorAll('.os-tab').forEach(tab => { tab.onclick = () => selectOS(tab.dataset.os); });
+selectOS(detectOS());
+
+function flashCopy(btn, text, orig) {
+  navigator.clipboard?.writeText(text).catch(() => {});
+  btn.textContent = 'Copied to clipboard!';
+  btn.classList.add('copied');
+  setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); }, 1800);
+}
+$('copyMacCmd').onclick = () => flashCopy($('copyMacCmd'), 'curl -fsSL https://hidemyiphone.joshhuang.me/run | sh', 'Copy install command');
+$('copyLinkBtn').onclick = () => flashCopy($('copyLinkBtn'), 'https://hidemyiphone.joshhuang.me', 'Copy hidemyiphone.joshhuang.me');
+$('toggleDmg').onclick = () => { $('dmgBox').hidden = !$('dmgBox').hidden; };
+
+// Interactive Apple-Maps-styled preview map
+if (window.L) {
+  const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+  let dark = darkMQ.matches;
+  const mobile = innerWidth <= 640;
+
+  const map = L.map('map', {
+    zoomControl: false, minZoom: 2, maxBounds: [[-85, -180], [85, 180]], maxBoundsViscosity: 1,
+  }).setView(mobile ? [48.853, 2.29448] : [48.85837, 2.2845], 15);
+  L.control.zoom({ position: 'bottomright' }).addTo(map);
+  map.setMaxZoom(19);
+
+  const PALETTES = {
+    dark: {
+      land: '#323b50', resid: '#363f56', area: '#3a4359', water: '#1f2b6b', park: '#2c5644',
+      bldg: '#434d66', bldgLine: '#4f5a75', minor: '#556079', major: '#6e7895', roadCase: '#2b3244',
+      hwy: '#8c87a0', hwyCase: '#2b3244', rail: '#4a5370', boundary: '#6b7390',
+      text: '#e8eaf2', poiText: '#b9c0d6', waterText: '#8ea6ff', halo: 'rgba(25,30,45,.85)',
+    },
+    light: {
+      land: '#f3f1ec', resid: '#efede7', area: '#ebe8e1', water: '#a6d1f5', park: '#cbe6b8',
+      bldg: '#e5e2da', bldgLine: '#d9d5cc', minor: '#ffffff', major: '#ffffff', roadCase: '#ddd8cf',
+      hwy: '#ffd98e', hwyCase: '#e6b866', rail: '#cfcbc3', boundary: '#b3b0aa',
+      text: '#3a3a3c', poiText: '#6e6e73', waterText: '#3f78c2', halo: 'rgba(255,255,255,.9)',
+    },
+  };
+
+  function appleize(ml) {
+    const set = (id, k, v) => { try { ml.setPaintProperty(id, k, v); } catch {} };
+    const hide = id => { try { ml.setLayoutProperty(id, 'visibility', 'none'); } catch {} };
+    const P = dark ? PALETTES.dark : PALETTES.light;
+    for (const { id, type } of ml.getStyle().layers) {
+      if (id === 'background') set(id, 'background-color', P.land);
+      else if (['natural_earth', 'building-3d', 'road_area_pattern', 'poi_transit', 'poi_r20', 'poi_r7'].includes(id)
+               || id.startsWith('road_one_way') || /shield/.test(id)) hide(id);
+      else if (id === 'water') set(id, 'fill-color', P.water);
+      else if (id.startsWith('waterway')) set(id, 'line-color', P.water);
+      else if (id === 'park_outline') set(id, 'line-color', P.park);
+      else if (type === 'fill' && /park|grass|wood|wetland|pitch|track|cemetery/.test(id)) { set(id, 'fill-color', P.park); set(id, 'fill-opacity', 1); }
+      else if (id === 'landuse_residential') set(id, 'fill-color', P.resid);
+      else if (type === 'fill' && /hospital|school|ice|sand|aeroway/.test(id)) set(id, 'fill-color', P.area);
+      else if (id === 'building') { set(id, 'fill-color', P.bldg); set(id, 'fill-outline-color', P.bldgLine); }
+      else if (type === 'line' && /rail/.test(id)) set(id, 'line-color', P.rail);
+      else if (type === 'line' && /casing/.test(id)) set(id, 'line-color', /motorway/.test(id) ? P.hwyCase : P.roadCase);
+      else if (type === 'line' && /motorway/.test(id)) set(id, 'line-color', P.hwy);
+      else if (type === 'line' && /trunk|primary|secondary|tertiary|link/.test(id)) set(id, 'line-color', P.major);
+      else if (type === 'line' && /minor|street|service|path|pedestrian|aeroway/.test(id)) set(id, 'line-color', P.minor);
+      else if (type === 'line' && /boundary/.test(id)) set(id, 'line-color', P.boundary);
+      else if (type === 'symbol') {
+        set(id, 'text-color', /water/.test(id) ? P.waterText : /^poi|airport|highway-name/.test(id) ? P.poiText : P.text);
+        set(id, 'text-halo-color', P.halo);
+      }
+    }
+  }
+
+  function useFallback() {
+    const esri = n => `https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_${dark ? 'Dark' : 'Light'}_Gray_${n}/MapServer/tile/{z}/{y}/{x}`;
+    L.tileLayer(esri('Base'), { maxNativeZoom: 16, maxZoom: 19 }).addTo(map);
+    L.tileLayer(esri('Reference'), { maxNativeZoom: 16, maxZoom: 19, pane: 'shadowPane' }).addTo(map);
+  }
+
+  (function loadMap() {
+    if (!window.maplibregl || !L.maplibreGL) return useFallback();
+    let gl;
+    try { gl = L.maplibreGL({ style: 'https://tiles.openfreemap.org/styles/liberty', padding: 0.5 }).addTo(map); }
+    catch { return useFallback(); }
+    const ml = gl.getMaplibreMap();
+    let styled = false, gotTile = false;
+    const tryStyle = () => { if (!styled && ml.getStyle()?.layers?.length) { styled = true; appleize(ml); } };
+    ['style.load', 'styledata', 'load', 'idle'].forEach(ev => ml.on(ev, tryStyle));
+    darkMQ.addEventListener('change', e => { dark = e.matches; if (styled) appleize(ml); });
+    ml.on('data', e => { if (e.dataType === 'source' && e.sourceId === 'openmaptiles' && e.tile) gotTile = true; });
+    setTimeout(() => { if (!gotTile) { map.removeLayer(gl); useFallback(); } }, 10000);
+  })();
+
+  let activeSpot = 'Eiffel Tower';
+  const icon = L.divIcon({ className: '', html: '<div class="pin"></div>', iconSize: [22, 22], iconAnchor: [11, 11] });
+  const marker = L.marker(SPOTS['Eiffel Tower'], { draggable: true, icon }).addTo(map);
+
+  function renderSpots() {
+    const box = $('webSpots');
+    box.textContent = '';
+    for (const [name, [lat, lon]] of Object.entries(SPOTS)) {
+      const btn = document.createElement('button');
+      btn.className = 'spot-pill' + (activeSpot === name ? ' active' : '');
+      btn.textContent = name;
+      btn.onclick = () => movePin(lat, lon, name, true);
+      box.appendChild(btn);
+    }
+  }
+
+  function movePin(lat, lon, label, fly) {
+    lat = Math.max(-90, Math.min(90, lat));
+    lon = ((((lon + 180) % 360) + 360) % 360) - 180;
+    activeSpot = label || 'Pinned spot';
+    marker.setLatLng([lat, lon]);
+    if (fly) map.flyTo([lat, lon], 15, { duration: 0.7 });
+    const coordStr = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    $('webCoords').textContent = coordStr;
+    $('mapToastTxt').textContent = `Preview pin: ${activeSpot} (${coordStr})`;
+    renderSpots();
+  }
+
+  marker.on('dragend', () => { const p = marker.getLatLng(); movePin(p.lat, p.lng, null, false); });
+  map.on('click', e => movePin(e.latlng.lat, e.latlng.lng, null, false));
+  renderSpots();
+}
+</script>
+</body>
+</html>

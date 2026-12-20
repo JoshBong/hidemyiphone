@@ -7,7 +7,22 @@ It is a small program that runs on your own computer and talks to the phone over
 after the first cable setup). It uses the same location-testing feature Apple gives app developers,
 through [pymobiledevice3](https://github.com/doronz88/pymobiledevice3).
 
-## Setup (once)
+## Install (easy way, no Python needed)
+
+Visit **https://hidemyiphone.joshhuang.me/** on your Mac or Windows computer:
+
+- **Mac (10 seconds, no Gatekeeper popup):**
+  ```sh
+  curl -fsSL https://hidemyiphone.joshhuang.me/run | sh
+  ```
+  Installs `HideMyiPhone.app` into `~/Applications` and opens it.
+- **Windows:** download `HideMyiPhone-win-x64.exe` from the latest GitHub Release (install Apple's
+  free **Apple Devices** app from the Microsoft Store if prompted for the USB driver).
+
+Closing the app window while faking tucks it into your menu bar / system tray so the fake location
+stays active. Choose **Back to real & Quit** (or `⌘Q`) to restore your real location and exit.
+
+## Run from source (developers)
 
 1. Install: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` (Python 3.10 to 3.12).
    - Windows: also install Apple's "Apple Devices" app (or iTunes) for the USB driver, and use
@@ -17,13 +32,25 @@ through [pymobiledevice3](https://github.com/doronz88/pymobiledevice3).
 3. Turn on Developer Mode on the phone. The page walks you through it with pictures the first time
    (Settings > Privacy & Security > Developer Mode, restart, confirm). It stays on afterwards.
 
-## Use
+Run in browser mode:
 
 ```
 .venv/bin/python hidemyiphone.py
 ```
 
-This opens http://localhost:8000.
+Or build the standalone native desktop app locally (macOS/Windows):
+
+```
+.venv/bin/pip install -r requirements-app.txt
+.venv/bin/python packaging/build.py
+```
+
+Tagging a release (`git tag v1.0.0 && git push --tags`) builds Mac (Apple Silicon + Intel) and
+Windows binaries automatically via GitHub Actions and publishes them to GitHub Releases.
+
+## Use
+
+This opens the map (or http://localhost:8000 in browser mode).
 
 - **Pick a spot:** click the map, drag the pin, search for a place, or choose a saved spot.
 - **Exact spot:** paste an address, coordinates (`40.7580, -73.9855`) or a Google Maps link into the
@@ -41,15 +68,17 @@ It lasts while this program is running and can reach the phone. The phone goes b
 location some minutes after the connection is lost.
 
 - **Cable:** stays on as long as it is plugged in.
-- **Unplugged:** carries on over Wi-Fi while the phone is on the same Wi-Fi network as the computer.
-  Leave the house and it drops. Some networks (campus, hotel, guest Wi-Fi) block devices from seeing
-  each other, and Wi-Fi mode will not work there.
+- **Unplugged:** while plugged in, hidemyiphone records the phone's Wi-Fi addresses, MAC, and
+  `.local` hostname (`state.json`) so unplugging hands off directly over Wi-Fi without waiting on
+  slow multicast broadcasts. Leave the house and it drops. Some networks (campus, hotel, guest
+  Wi-Fi) block devices from talking to each other at all, and Wi-Fi mode will not work there.
 - **Dropped connection:** a watchdog inside the program checks the phone every few seconds and puts
   your spot back as soon as it can reach the phone again, with or without the browser tab open.
 - **Restart:** your spot is remembered (`state.json`) and put back when the program starts again.
   Ctrl+C is the exception: that deliberately returns the phone to its real location.
-- **Locked phone:** iOS refuses new connections while the phone is locked, so reconnecting waits
-  until you unlock it.
+- **Locked phone:** normal screen-off Wi-Fi sleep wakes on direct reconnect; if iOS itself refuses
+  new developer connections (after a reboot or a long lock), hidemyiphone reports it as locked and
+  retries every 5 seconds until you unlock it.
 - **Sleep:** the program keeps the computer from sleeping when idle (macOS, Windows, and Linux with
   systemd). Closing a laptop lid still puts it to sleep.
 

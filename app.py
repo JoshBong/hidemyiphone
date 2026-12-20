@@ -1,0 +1,294 @@
+"""Native desktop wrapper for hidemyiphone (macOS & Windows).
+
+Runs the local hidemyiphone HTTP server in a background thread, opens index.html
+inside a lightweight OS-native WebView window (pywebview), and adds a native
+menu-bar / system-tray item so closing the window while faking keeps your
+fake location alive instead of dropping it.
+"""
+
+from contextlib import suppress
+import sys
+import threading
+import time
+import urllib.request
+import webbrowser
+
+import hidemyiphone as core
+
+
+def _already_running(port: int) -> bool:
+    try:
+        req = urllib.request.Request(f"http://127.0.0.1:{port}/api/status", headers={"Host": f"127.0.0.1:{port}"})
+        with urllib.request.urlopen(req, timeout=1.5) as r:
+            return r.status == 200
+    except Exception:
+        return False
+
+
+def _status_summary(phone: core.Phone | None) -> tuple[str, str, bool]:
+    """Return (tray_short_label, menu_status_line, is_faking)."""
+    if phone is None:
+        return "HideMyiPhone", "Starting…", False
+    sess = phone.session
+    alive = sess is not None and sess.alive
+    loc = sess.location if alive else None
+    if alive and loc is not None:
+        via = "Wi‑Fi" if sess.transport == "wifi" else "Cable"
+        return f"● {via}", f"Faking over {via} · {loc['lat']:.4f}, {loc['lon']:.4f}", True
+    if phone.want:
+        if phone.wifi_error and "locked" in phone.wifi_error.lower():
+            return "◐ Locked", "Phone locked · retrying every 5s", True
+        return "◐ Reconnecting", "Reconnecting to your iPhone…", True
+    return "○ Idle", "Not faking", False
+
+
+def _setup_macos_menubar(window, phone_ref, on_stop, on_quit, tray_ready: threading.Event):
+    """Attach a native NSStatusBar menu inside pywebview's Cocoa NSApplication loop."""
+    try:
+        import objc
+        from AppKit import (
+            NSApp,
+            NSMenu,
+            NSMenuItem,
+            NSObject,
+            NSStatusBar,
+            NSVariableStatusItemLength,
+        )
+        from PyObjCTools import AppHelper
+    except Exception:
+        return None
+
+    state = {"item": None, "status_item": None, "stop_item": None, "delegate": None}
+
+    class _TrayDelegate(NSObject):
+        def openMap_(self, _sender):
+            with suppress(Exception):
+                window.show()
+                window.restore()
+            with suppress(Exception):
+                NSApp.activateIgnoringOtherApps_(True)
+
+        def stopFaking_(self, _sender):
+            threading.Thread(target=on_stop, daemon=True).start()
+
+        def quitApp_(self, _sender):
+            threading.Thread(target=on_quit, daemon=True).start()
+
+    def _init_on_main():
+        delegate = _TrayDelegate.alloc().init()
+        status_bar = NSStatusBar.systemStatusBar()
+        item = status_bar.statusItemWithLength_(NSVariableStatusItemLength)
+        item.button().setTitle_("○ HideMyiPhone")
+
+        menu = NSMenu.alloc().init()
+        status_mi = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Not faking", None, "")
+        status_mi.setEnabled_(False)
+        menu.addItem_(status_mi)
+        menu.addItem_(NSMenuItem.separatorItem())
+
+        open_mi = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Open Map", "openMap:", "")
+        open_mi.setTarget_(delegate)
+        menu.addItem_(open_mi)
+
+        stop_mi = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Back to real location", "stopFaking:", "")
+        stop_mi.setTarget_(delegate)
+        stop_mi.setEnabled_(False)
+        menu.addItem_(stop_mi)
+
+        menu.addItem_(NSMenuItem.separatorItem())
+
+        quit_mi = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Back to real & Quit", "quitApp:", "")
+        quit_mi.setTarget_(delegate)
+        menu.addItem_(quit_mi)
+
+        item.setMenu_(menu)
+        state.update({"item": item, "status_item": status_mi, "stop_item": stop_mi, "delegate": delegate})
+        tray_ready.set()
+
+    AppHelper.callAfter(_init_on_main)
+
+    def _updater():
+        last = None
+        while not state.get("stopped"):
+            short, detail, active = _status_summary(phone_ref())
+            snap = (short, detail, active)
+            if snap != last and state["item"] is not None:
+                last = snap
+
+                def _apply(s=short, d=detail, a=active):
+                    if state["item"] is not None:
+                        state["item"].button().setTitle_(s)
+                        state["status_item"].setTitle_(d)
+                        state["stop_item"].setEnabled_(a)
+
+                with suppress(Exception):
+                    AppHelper.callAfter(_apply)
+            time.sleep(2)
+
+    threading.Thread(target=_updater, daemon=True).start()
+
+    def _cleanup():
+        state["stopped"] = True
+        if state["item"] is not None:
+            with suppress(Exception):
+                AppHelper.callAfter(lambda: NSStatusBar.systemStatusBar().removeStatusItem_(state["item"]))
+
+    return _cleanup
+
+
+def _setup_windows_tray(window, phone_ref, on_stop, on_quit, tray_ready: threading.Event):
+    """Run a native Windows system tray icon alongside Edge WebView2."""
+    try:
+        import pystray
+        from PIL import Image, ImageDraw
+    except Exception:
+        return None
+
+    def _make_icon(color: str):
+        img = Image.new("RGBA", (64, 64), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.ellipse((6, 6, 58, 58), fill=color, outline="#ffffff", width=6)
+        return img
+
+    icons = {"active": _make_icon("#30d158"), "warn": _make_icon("#ff9f0a"), "idle": _make_icon("#0a84ff")}
+
+    def _show(_icon=None, _item=None):
+        with suppress(Exception):
+            window.show()
+            window.restore()
+
+    menu = pystray.Menu(
+        pystray.MenuItem("Open Map", _show, default=True),
+        pystray.MenuItem("Back to real location", lambda _i, _m: threading.Thread(target=on_stop, daemon=True).start()),
+        pystray.Menu.SEPARATOR,
+        pystray.MenuItem("Back to real & Quit", lambda _i, _m: threading.Thread(target=on_quit, daemon=True).start()),
+    )
+    tray = pystray.Icon("HideMyiPhone", icons["idle"], "HideMyiPhone", menu)
+    stopped = threading.Event()
+
+    def _run_tray():
+        tray_ready.set()
+        with suppress(Exception):
+            tray.run()
+
+    def _updater():
+        last = None
+        while not stopped.is_set():
+            short, detail, active = _status_summary(phone_ref())
+            key = "warn" if short.startswith("◐") else ("active" if active else "idle")
+            if (key, detail) != last:
+                last = (key, detail)
+                with suppress(Exception):
+                    tray.icon = icons[key]
+                    tray.title = f"HideMyiPhone — {detail}"
+            time.sleep(2)
+
+    threading.Thread(target=_run_tray, daemon=True).start()
+    threading.Thread(target=_updater, daemon=True).start()
+
+    def _cleanup():
+        stopped.set()
+        with suppress(Exception):
+            tray.stop()
+
+    return _cleanup
+
+
+def _smoke_test() -> None:
+    """Verify frozen bundle imports and packaged assets without binding ports or opening UI."""
+    import webview  # noqa: F401
+    if sys.platform == "darwin":
+        from AppKit import NSStatusBar  # noqa: F401
+        from PyObjCTools import AppHelper  # noqa: F401
+    elif sys.platform == "win32":
+        import pystray  # noqa: F401
+    assert (core.ASSETS / "index.html").is_file(), f"Missing bundled index.html in {core.ASSETS}"
+    assert core.data_dir().is_dir(), "Could not create user data directory"
+    print(f"SMOKE OK (frozen={getattr(sys, 'frozen', False)}, assets={core.ASSETS}, data={core.data_dir()})")
+
+
+def main() -> None:
+    if "--smoke-test" in sys.argv:
+        _smoke_test()
+        return
+
+    try:
+        import webview
+    except ImportError:
+        # Dev environment without desktop deps: fall back cleanly to browser mode.
+        core.main()
+        return
+
+    try:
+        server, phone, _ = core.start_server(core.HOST, core.PORT)
+    except OSError:
+        if _already_running(core.PORT):
+            webbrowser.open(f"http://localhost:{core.PORT}")
+            return
+        raise
+
+    server_thread = threading.Thread(target=server.serve_forever, daemon=True)
+    server_thread.start()
+
+    quitting = threading.Event()
+    tray_ready = threading.Event()
+    cleaned_up = threading.Event()
+    tray_cleanup = [None]
+
+    url = f"http://127.0.0.1:{core.PORT}"
+    window = webview.create_window(
+        "HideMyiPhone",
+        url,
+        width=1140,
+        height=740,
+        min_size=(760, 520),
+    )
+
+    def _stop_faking():
+        with suppress(Exception):
+            phone.run(phone.clear(), timeout=15)
+
+    def _quit_app():
+        if quitting.is_set():
+            return
+        quitting.set()
+        if not cleaned_up.is_set():
+            cleaned_up.set()
+            core.stop_server(server, restore_real=True)
+        if tray_cleanup[0] is not None:
+            with suppress(Exception):
+                tray_cleanup[0]()
+        with suppress(Exception):
+            window.destroy()
+
+    def _on_closing():
+        # Closing the window while actively faking hides to menu bar / tray so the spoof stays alive.
+        if not quitting.is_set() and phone.want is not None and tray_ready.is_set():
+            with suppress(Exception):
+                window.hide()
+            return False
+        quitting.set()
+        return True
+
+    window.events.closing += _on_closing
+
+    def _on_ready():
+        if sys.platform == "darwin":
+            tray_cleanup[0] = _setup_macos_menubar(window, lambda: phone, _stop_faking, _quit_app, tray_ready)
+        elif sys.platform == "win32":
+            tray_cleanup[0] = _setup_windows_tray(window, lambda: phone, _stop_faking, _quit_app, tray_ready)
+
+    try:
+        webview.start(_on_ready)
+    finally:
+        quitting.set()
+        if tray_cleanup[0] is not None:
+            with suppress(Exception):
+                tray_cleanup[0]()
+        if not cleaned_up.is_set():
+            cleaned_up.set()
+            core.stop_server(server, restore_real=True)
+
+
+if __name__ == "__main__":
+    main()

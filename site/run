@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+
+REPO="JoshBong/hidemyiphone"
+OS="$(uname -s)"
+if [ "$OS" != "Darwin" ]; then
+  echo "This installer is for macOS. On Windows, download HideMyiPhone-win-x64.exe from:"
+  echo "  https://github.com/$REPO/releases/latest"
+  exit 1
+fi
+
+ARCH="$(uname -m)"
+case "$ARCH" in
+  arm64|aarch64) ASSET="HideMyiPhone-mac-arm64.zip" ;;
+  x86_64)        ASSET="HideMyiPhone-mac-x64.zip" ;;
+  *)
+    echo "Unsupported Mac architecture: $ARCH"
+    exit 1
+    ;;
+esac
+
+URL="https://github.com/$REPO/releases/latest/download/$ASSET"
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "Downloading HideMyiPhone ($ARCH)..."
+if ! curl -fSL --progress-bar "$URL" -o "$TMP/$ASSET"; then
+  echo ""
+  echo "Download failed. Check https://github.com/$REPO/releases for the latest build."
+  exit 1
+fi
+
+echo "Installing to ~/Applications/HideMyiPhone.app..."
+mkdir -p "$HOME/Applications"
+ditto -x -k "$TMP/$ASSET" "$TMP/out"
+rm -rf "$HOME/Applications/HideMyiPhone.app"
+mv "$TMP/out/HideMyiPhone.app" "$HOME/Applications/HideMyiPhone.app"
+xattr -dr com.apple.quarantine "$HOME/Applications/HideMyiPhone.app" 2>/dev/null || true
+
+echo "Opening HideMyiPhone..."
+open "$HOME/Applications/HideMyiPhone.app"
+echo "Done! Next time, open HideMyiPhone from Spotlight or ~/Applications."

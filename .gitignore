@@ -1,4 +1,12 @@
 .venv/
+.vercel/
 __pycache__/
 state.json
 places.json
+build/
+dist/
+*.spec
+packaging/icon.png
+packaging/icon.icns
+packaging/icon.ico
+packaging/HideMyiPhone.iconset/
