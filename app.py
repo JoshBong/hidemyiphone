@@ -2,8 +2,9 @@
 
 Runs the local hidemyiphone HTTP server in a background thread, opens index.html
 inside a lightweight OS-native WebView window (pywebview), and adds a native
-menu-bar / system-tray item so closing the window while faking keeps your
-fake location alive instead of dropping it.
+menu-bar / system-tray item. When the phone holds the fake location by itself,
+closing or quitting is safe. When something still needs this program (an older
+phone, a timer, a schedule), closing the window tucks it away instead.
 """
 
 from contextlib import suppress
@@ -94,6 +95,12 @@ def _status_summary(phone: core.Phone | None) -> tuple[str, str, bool]:
     """Return (tray_short_label, menu_status_line, is_faking)."""
     if phone is None:
         return "HideMyiPhone", "Starting…", False
+    if phone.stop_requested:
+        return "◐ Stopping", "Stops as soon as your iPhone is reachable", True
+    if phone.held:
+        spot = phone.position()
+        doing = "On a route" if phone.route else "Holding"
+        return "● Held", f"{doing} · {spot['lat']:.4f}, {spot['lon']:.4f} · safe to quit", True
     sess = phone.session
     alive = sess is not None and sess.alive
     loc = sess.location if alive else None
@@ -107,7 +114,7 @@ def _status_summary(phone: core.Phone | None) -> tuple[str, str, bool]:
     return "○ Idle", "Not faking", False
 
 
-def _setup_macos_menubar(window, phone_ref, on_stop, on_quit, tray_ready: threading.Event):
+def _setup_macos_menubar(window, phone_ref, on_stop, on_quit, on_leave, on_terminate, tray_ready: threading.Event):
     """Attach a native NSStatusBar menu inside pywebview's Cocoa NSApplication loop."""
     try:
         import objc
@@ -123,15 +130,34 @@ def _setup_macos_menubar(window, phone_ref, on_stop, on_quit, tray_ready: thread
     except Exception:
         return None
 
-    state = {"item": None, "status_item": None, "stop_item": None, "delegate": None}
+    state = {"item": None, "status_item": None, "stop_item": None, "delegate": None, "app_delegate": None}
+
+    def _show_window():
+        with suppress(Exception):
+            window.show()
+            window.restore()
+        with suppress(Exception):
+            NSApp.activateIgnoringOtherApps_(True)
+
+    class _AppDelegate(NSObject):
+        """Replaces pywebview's app delegate, which handles Quit exactly like closing the window. While faking that
+        hid the window and cancelled the quit, so ⌘Q, logging out and the updater's "quit" all did nothing."""
+
+        def applicationShouldTerminate_(self, _app):
+            on_terminate()
+            return 1  # NSTerminateNow
+
+        def applicationShouldHandleReopen_hasVisibleWindows_(self, _app, _visible):
+            # Opening the app again from the Dock or Spotlight brings back a hidden window.
+            _show_window()
+            return True
+
+        def applicationSupportsSecureRestorableState_(self, _app):
+            return True
 
     class _TrayDelegate(NSObject):
         def openMap_(self, _sender):
-            with suppress(Exception):
-                window.show()
-                window.restore()
-            with suppress(Exception):
-                NSApp.activateIgnoringOtherApps_(True)
+            _show_window()
 
         def stopFaking_(self, _sender):
             threading.Thread(target=on_stop, daemon=True).start()
@@ -139,7 +165,14 @@ def _setup_macos_menubar(window, phone_ref, on_stop, on_quit, tray_ready: thread
         def quitApp_(self, _sender):
             threading.Thread(target=on_quit, daemon=True).start()
 
+        def leaveApp_(self, _sender):
+            threading.Thread(target=on_leave, daemon=True).start()
+
     def _init_on_main():
+        app_delegate = _AppDelegate.alloc().init()
+        state["app_delegate"] = app_delegate  # NSApp only keeps a weak reference
+        NSApp.setDelegate_(app_delegate)
+
         delegate = _TrayDelegate.alloc().init()
         status_bar = NSStatusBar.systemStatusBar()
         item = status_bar.statusItemWithLength_(NSVariableStatusItemLength)
@@ -165,6 +198,10 @@ def _setup_macos_menubar(window, phone_ref, on_stop, on_quit, tray_ready: thread
         quit_mi = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Back to real & Quit", "quitApp:", "")
         quit_mi.setTarget_(delegate)
         menu.addItem_(quit_mi)
+
+        leave_mi = NSMenuItem.alloc().initWithTitle_action_keyEquivalent_("Quit", "leaveApp:", "")
+        leave_mi.setTarget_(delegate)
+        menu.addItem_(leave_mi)
 
         item.setMenu_(menu)
         state.update({"item": item, "status_item": status_mi, "stop_item": stop_mi, "delegate": delegate})
@@ -201,7 +238,7 @@ def _setup_macos_menubar(window, phone_ref, on_stop, on_quit, tray_ready: thread
     return _cleanup
 
 
-def _setup_windows_tray(window, phone_ref, on_stop, on_quit, tray_ready: threading.Event):
+def _setup_windows_tray(window, phone_ref, on_stop, on_quit, on_leave, tray_ready: threading.Event):
     """Run a native Windows system tray icon alongside Edge WebView2."""
     try:
         import pystray
@@ -227,6 +264,7 @@ def _setup_windows_tray(window, phone_ref, on_stop, on_quit, tray_ready: threadi
         pystray.MenuItem("Back to real location", lambda _i, _m: threading.Thread(target=on_stop, daemon=True).start()),
         pystray.Menu.SEPARATOR,
         pystray.MenuItem("Back to real & Quit", lambda _i, _m: threading.Thread(target=on_quit, daemon=True).start()),
+        pystray.MenuItem("Quit", lambda _i, _m: threading.Thread(target=on_leave, daemon=True).start()),
     )
     tray = pystray.Icon("HideMyiPhone", icons["idle"], "HideMyiPhone", menu)
     stopped = threading.Event()
@@ -316,11 +354,17 @@ def main() -> None:
 
     def _stop_faking():
         with suppress(Exception):
-            phone.run(phone.clear(), timeout=15)
+            phone.run(phone.clear(), timeout=90)
 
     def _quit_app(restore_real: bool = True):
         if quitting.is_set():
             return
+        if restore_real and phone.held:
+            try:
+                phone.run(phone.clear(), timeout=90)
+            except Exception:
+                _focus_window()  # the phone is out of reach and still faking: stay open, the page says what to do
+                return
         quitting.set()
         if not cleaned_up.is_set():
             cleaned_up.set()
@@ -331,12 +375,22 @@ def main() -> None:
         with suppress(Exception):
             window.destroy()
 
+    def _leave_app():
+        _quit_app(restore_real=not phone.held)
+
+    def _on_terminate():
+        """⌘Q, logout or an external "quit". Runs on the main thread, right before the process exits."""
+        quitting.set()
+        if not cleaned_up.is_set():
+            cleaned_up.set()
+            core.stop_server(server, restore_real=True)
+
     core.focus_callback = _focus_window
     core.quit_callback = _quit_app
 
     def _on_closing():
-        # Closing the window while actively faking hides to menu bar / tray so the spoof stays alive.
-        if not quitting.is_set() and phone.want is not None and tray_ready.is_set():
+        # Hide to the menu bar / tray instead of quitting while something still needs this program.
+        if not quitting.is_set() and phone.needs_running and tray_ready.is_set():
             with suppress(Exception):
                 window.hide()
             return False
@@ -347,9 +401,13 @@ def main() -> None:
 
     def _on_ready():
         if sys.platform == "darwin":
-            tray_cleanup[0] = _setup_macos_menubar(window, lambda: phone, _stop_faking, _quit_app, tray_ready)
+            tray_cleanup[0] = _setup_macos_menubar(
+                window, lambda: phone, _stop_faking, _quit_app, _leave_app, _on_terminate, tray_ready
+            )
         elif sys.platform == "win32":
-            tray_cleanup[0] = _setup_windows_tray(window, lambda: phone, _stop_faking, _quit_app, tray_ready)
+            tray_cleanup[0] = _setup_windows_tray(
+                window, lambda: phone, _stop_faking, _quit_app, _leave_app, tray_ready
+            )
 
     try:
         webview.start(_on_ready)

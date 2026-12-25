@@ -7,6 +7,8 @@
 /build
 /dist
 /packaging
+/tests
+/LICENSE
 /hidemyiphone.py
 /app.py
 /index.html

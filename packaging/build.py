@@ -140,6 +140,7 @@ def main() -> None:
         f"--icon={icon_path}",
         f"--add-data={ROOT / 'index.html'}{sep}.",
         "--collect-data=pymobiledevice3",
+        "--collect-data=certifi",
         "--collect-data=developer_disk_image",
         "--collect-data=pmd_pytcp",
         "--collect-all=pytun_pmd3",

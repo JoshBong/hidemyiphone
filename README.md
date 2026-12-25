@@ -3,9 +3,14 @@
 Move an iPhone's location by clicking a map on your computer. Every app on the phone that asks
 "where am I?" (Find My, Maps and so on) gets the spot you pick.
 
-It is a small program that runs on your own computer and talks to the phone over a cable (or Wi-Fi,
-after the first cable setup). It uses the same location-testing feature Apple gives app developers,
-through [pymobiledevice3](https://github.com/doronz88/pymobiledevice3).
+Free and open source, with no account, no jailbreak and nothing installed on the phone. It is a small program
+that runs on your own computer and uses the same location-testing feature Apple gives app developers, through
+[pymobiledevice3](https://github.com/doronz88/pymobiledevice3).
+
+- **Your iPhone holds the spot by itself.** Set it, unplug, close your laptop, leave.
+- **Routes** along real roads (walk, bike, drive, any speed), with pause and resume. The phone plays these by itself too.
+- **Schedule** a route, or have the fake location **stop automatically** after a while.
+- **Change it while you're out**, from any network, through [Tailscale](https://tailscale.com).
 
 ## Install (easy way, no Python needed)
 
@@ -19,8 +24,9 @@ Visit **https://hidemyiphone.joshhuang.me/** on your Mac or Windows computer:
 - **Windows:** download `HideMyiPhone-win-x64.exe` from the latest GitHub Release (install Apple's
   free **Apple Devices** app from the Microsoft Store if prompted for the USB driver).
 
-Closing the app window while faking tucks it into your menu bar / system tray so the fake location
-stays active. Choose **Back to real & Quit** (or `⌘Q`) to restore your real location and exit.
+You can close or quit the app while your iPhone holds a spot. If something still needs the app (an older phone, an
+auto-stop, a schedule), closing the window tucks it into the menu bar / system tray instead. **Back to real & Quit**
+in that menu restores your real location first.
 
 ## Run from source (developers)
 
@@ -55,32 +61,50 @@ This opens the map (or http://localhost:8000 in browser mode).
 - **Pick a spot:** click the map, drag the pin, search for a place, or choose a saved spot.
 - **Exact spot:** paste an address, coordinates (`40.7580, -73.9855`) or a Google Maps link into the
   search box.
-- **Saved spots:** up to 5. Fake a location, then "Save this spot". The pencil renames, the × removes.
-  They live in `places.json` on your computer; a fresh install starts with four.
-- **Stop:** "Back to real location", or Ctrl+C in the terminal.
+- **Saved spots:** fake a location, then "Save this spot". The pencil renames, the × removes. Saved and recent spots
+  live in `places.json` and `recents.json` on your computer.
+- **Route:** open the Route tab, add 2 to 10 stops, pick walk, bike or drive, and start it now or at a set time.
+- **Auto-stop:** pick a time above the Stop button.
+- **Stop:** "Stop faking". The phone has to be reachable (cable, same Wi-Fi or Tailscale). If it isn't, the app says so
+  and stops it as soon as it is. Restarting the phone always works.
 
 The first move after plugging in takes longer: the program connects and loads Apple's developer image
 onto the phone (downloaded the first time, which needs internet on the computer).
 
 ## How long the fake location lasts
 
-It lasts while this program is running and can reach the phone. The phone goes back to its real
-location some minutes after the connection is lost.
+**iOS 17 and later:** until you stop it or restart the phone. The phone runs the simulation itself, so the cable, Wi-Fi
+and this program don't matter once it's set. The app shows "Held by your iPhone" when this is on. It needs Apple's
+current developer image, which the app loads for you. If the phone restarted, plugging it back in puts your spot back.
 
-- **Cable:** stays on as long as it is plugged in.
-- **Unplugged:** while plugged in, hidemyiphone records the phone's Wi-Fi addresses, MAC, and
-  `.local` hostname (`state.json`) so unplugging hands off directly over Wi-Fi without waiting on
-  slow multicast broadcasts. Leave the house and it drops. Some networks (campus, hotel, guest
-  Wi-Fi) block devices from talking to each other at all, and Wi-Fi mode will not work there.
-- **Dropped connection:** a watchdog inside the program checks the phone every few seconds and puts
-  your spot back as soon as it can reach the phone again, with or without the browser tab open.
-- **Restart:** your spot is remembered (`state.json`) and put back when the program starts again.
-  Ctrl+C is the exception: that deliberately returns the phone to its real location.
-- **Locked phone:** normal screen-off Wi-Fi sleep wakes on direct reconnect; if iOS itself refuses
-  new developer connections (after a reboot or a long lock), hidemyiphone reports it as locked and
-  retries every 5 seconds until you unlock it.
-- **Sleep:** the program keeps the computer from sleeping when idle (macOS, Windows, and Linux with
-  systemd). Closing a laptop lid still puts it to sleep.
+**Older phones, or if iOS refuses to hold it:** only while this program is running and can reach the phone. The app shows
+"Faking by cable" or "over Wi-Fi". A watchdog puts the spot back after a drop, and the phone returns to its real location
+some minutes after the connection is lost for good.
+
+Auto-stop and scheduled routes run from this computer, so it has to be on, with the phone reachable, at that time. The
+program keeps the computer from sleeping when idle, but closing a laptop lid still puts it to sleep.
+
+## Changing it without the cable
+
+After the first cable setup, moves and stops also go over:
+
+- **The same Wi-Fi.** Campus, hotel and guest networks often block devices from reaching each other.
+- **Tailscale**, on any network. Install it on the phone and this computer, sign in to both, then plug the phone in once
+  with the app open. The phone must have joined *some* Wi-Fi network (a hotspot counts): iOS doesn't answer on
+  cellular alone. The spot you set keeps holding on cellular either way.
+
+### From your phone, with an always-on computer
+
+Run it on something that stays on (a Raspberry Pi works, see "Run from source"), plug the phone into that computer once,
+then share the page with your own Tailscale devices:
+
+```
+HIDEMYIPHONE_HOSTS=<machine>.<tailnet>.ts.net .venv/bin/python hidemyiphone.py
+tailscale serve --bg 8000
+```
+
+Open `https://<machine>.<tailnet>.ts.net` on the phone. Anyone who can open that address can move your phone, so keep it
+to your own tailnet (don't use `tailscale funnel`).
 
 ## Find My
 
@@ -93,5 +117,15 @@ your Mac.
 
 - Apps can tell a location is simulated if they check for it. Find My showed the fake spot in testing;
   other apps may not.
-- The page only works from this computer. Requests from other websites are refused.
-- The page loads its map from the internet, so the computer needs to be online.
+- The page only works from this computer, plus any address you add with `HIDEMYIPHONE_HOSTS`. Requests from other
+  websites are refused.
+- Maps, search and routes come from free OpenStreetMap services (OpenFreeMap, Photon, FOSSGIS), so the computer needs to
+  be online, and those services see the places you look up. Your spots aren't sent anywhere else.
+- Only use this on your own iPhone, and not to mislead people who rely on knowing where you are.
+
+## Development
+
+`python -m unittest discover tests` runs the engine against a pretend iPhone, no hardware needed.
+
+Thanks to [changemylocation](https://github.com/meekwilliam/changemylocation), whose code showed how to have the phone
+hold a location by itself.

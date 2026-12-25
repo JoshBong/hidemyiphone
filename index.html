@@ -17,10 +17,10 @@
 <style>
   :root {
     --ink: #1d1d1f; --muted: #6e6e73; --line: rgba(0,0,0,.08);
-    --card: rgba(255,255,255,.86); --accent: #0a84ff; --ok: #30d158; --warn: #ff9f0a; --off: #aeaeb2;
+    --card: rgba(255,255,255,.86); --seg: #fff; --accent: #0a84ff; --ok: #30d158; --warn: #ff9f0a; --off: #aeaeb2;
   }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--ink); }
+  html, body { margin: 0; height: 100%; font: 14px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--ink); background: #f3f1ec; }
   #map { position: fixed; inset: 0; }
   .leaflet-container { background: #f3f1ec; }
 
@@ -33,6 +33,23 @@
   .head { padding: 16px 16px 12px; border-bottom: 1px solid var(--line); }
   .head-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
   .title { font-size: 17px; font-weight: 650; letter-spacing: -.01em; }
+  .tabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; padding: 3px; border-radius: 10px; background: rgba(118,118,128,.14); }
+  .tabs button { padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .tabs button[aria-pressed="true"] { background: var(--seg); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.14); }
+  .stack { display: grid; gap: 14px; }
+  .stop-row { display: flex; align-items: center; gap: 8px; padding: 5px 2px; }
+  .stop-row i { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font: 700 11px/1 inherit; font-style: normal; }
+  .stop-row span { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .line { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .field { padding: 7px 9px; border: 0; border-radius: 8px; outline: 0; background: rgba(118,118,128,.16); font: inherit; font-size: 13px; color: inherit; }
+  .field:focus { box-shadow: 0 0 0 3px rgba(10,132,255,.3); }
+  input.field[type=number] { width: 76px; text-align: right; }
+  .go { width: 100%; padding: 10px 12px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font: inherit; font-weight: 650; cursor: pointer; }
+  .go:disabled { opacity: .4; cursor: default; }
+  .link:disabled { opacity: .4; cursor: default; }
+  .link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+  .bar { height: 5px; margin: 9px 0 6px; border-radius: 3px; background: rgba(118,118,128,.24); overflow: hidden; }
+  .bar div { height: 100%; border-radius: 3px; background: var(--accent); }
   .wifi-pill {
     font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px;
     background: rgba(48,209,88,.14); color: #1f8a3d; white-space: nowrap;
@@ -198,15 +215,20 @@
   @keyframes pulse { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 
   @media (prefers-color-scheme: dark) {
-    :root { --ink: #f5f5f7; --muted: #98989d; --line: rgba(255,255,255,.1); --card: rgba(30,30,32,.82); }
+    :root { --ink: #f5f5f7; --muted: #98989d; --line: rgba(255,255,255,.1); --card: rgba(30,30,32,.82); --seg: rgba(118,118,128,.5); }
     button.real { background: #f5f5f7; color: #1d1d1f; }
     button.real.active { background: #ff453a; color: #fff; }
-    .leaflet-container { background: #323b50; }
+    html, body, .leaflet-container { background: #323b50; }
     .error { color: #ff6961; }
     .gate { background: rgba(20,20,22,.7); }
   }
   @media (max-width: 520px) {
-    .panel { top: auto; bottom: 0; left: 0; width: 100%; max-height: 55%; border-radius: 16px 16px 0 0; }
+    .panel { top: auto; bottom: 0; left: 0; width: 100%; max-height: 58%; border-radius: 16px 16px 0 0; }
+    #map { bottom: calc(58% - 16px); }  /* keep the pin above the panel */
+    .home-btn { top: 12px; bottom: auto; }
+    .leaflet-bottom { display: none; }
+    /* iOS zooms the page when a focused field's text is under 16px */
+    .search input, .field, .save-form input, .place form input { font-size: 16px; }
   }
 </style>
 </head>
@@ -229,7 +251,7 @@
   <div class="head">
     <div class="head-row">
       <div class="title">hidemyiphone</div>
-      <span class="wifi-pill" id="wifiReady" hidden>Wi‑Fi ready · safe to unplug</span>
+      <span class="wifi-pill" id="wifiReady" hidden></span>
     </div>
     <div class="status"><span class="dot" id="dot"></span><span id="statusText" aria-live="polite">Looking for your phone…</span></div>
   </div>
@@ -241,9 +263,15 @@
       <button id="updateBtn">Update</button>
     </div>
 
+    <div class="tip" id="notice" role="status" hidden><span id="noticeText"></span><button id="noticeOk">OK</button></div>
+
     <div class="now">
       <b id="nowTitle">Real location</b>
       <span id="nowSub">Finding your phone…</span>
+      <div id="trip" hidden>
+        <div class="bar"><div id="tripBar"></div></div>
+        <div class="line"><span id="tripText"></span><button class="link" id="tripPause">Pause</button></div>
+      </div>
       <button class="save-btn" id="saveBtn" hidden>☆ Save this spot</button>
       <form class="save-form" id="saveForm" hidden>
         <input id="saveName" placeholder="Name this spot" maxlength="40" autocomplete="off">
@@ -251,28 +279,73 @@
       </form>
     </div>
 
+    <div class="tabs" id="tabs">
+      <button data-tab="spot" aria-pressed="true">Spot</button>
+      <button data-tab="route" aria-pressed="false">Route</button>
+    </div>
+
     <div class="search">
       <input id="q" type="search" placeholder="Search, or paste coordinates" autocomplete="off">
       <div class="results" id="results"></div>
     </div>
 
-    <div class="tip" id="fmTip" hidden>
-      <b>Friends still see your old spot?</b>
-      Find My shares your location from one device only. On this iPhone, open
-      <b>Find My › Me</b>. If <b>From</b> names another device, tap <b>Use This iPhone as My Location</b>.
-      Updates can take a few minutes.
-      <button id="fmTipOk">Got it</button>
+    <div class="stack" id="tabSpot">
+      <div class="tip" id="fmTip" hidden>
+        <b>Friends still see your old spot?</b>
+        Find My shares your location from one device only. On this iPhone, open
+        <b>Find My › Me</b>. If <b>From</b> names another device, tap <b>Use This iPhone as My Location</b>.
+        Updates can take a few minutes.
+        <button id="fmTipOk">Got it</button>
+      </div>
+      <div>
+        <div class="label">Saved spots <span class="count" id="count"></span></div>
+        <div id="places"></div>
+        <div class="empty" id="placesHint"></div>
+      </div>
+      <div id="recentsBox" hidden>
+        <div class="label">Recent <button class="link count" id="recentsClear">Clear</button></div>
+        <div id="recents"></div>
+      </div>
+      <div class="hint">Drag your phone's pin, click the map, or pick a place. Paste an address, coordinates, or Google Maps link to jump straight there.</div>
     </div>
 
-    <div>
-      <div class="label">Saved spots <span class="count" id="count"></span></div>
-      <div id="places"></div>
-      <div class="empty" id="placesHint">Save up to 5. ✎ renames a spot, × removes it.</div>
+    <div class="stack" id="tabRoute" hidden>
+      <div>
+        <div class="label">Stops <button class="link count" id="stopsClear" hidden>Clear</button></div>
+        <div id="stops"></div>
+        <div class="empty" id="stopsHint">Click the map or search to add where to start and where to go.</div>
+      </div>
+      <div class="tabs" id="modes">
+        <button data-mode="walk" aria-pressed="true">Walk</button>
+        <button data-mode="bike" aria-pressed="false">Bike</button>
+        <button data-mode="drive" aria-pressed="false">Drive</button>
+      </div>
+      <label class="line">Speed <span><input class="field" id="speed" type="number" min="1" step="1"> <span id="speedUnit"></span></span></label>
+      <div class="hint" id="planText" hidden></div>
+      <div class="stack" style="gap:8px">
+        <button class="go" id="routeGo" disabled>Start route</button>
+        <div class="line">
+          <input class="field" id="routeAt" type="datetime-local" aria-label="Start time">
+          <button class="link" id="routeLater" disabled>Schedule</button>
+        </div>
+      </div>
     </div>
 
-    <div class="hint">Drag your phone's pin, click the map, or pick a place. Paste an address, coordinates, or Google Maps link to jump straight there.</div>
+    <div id="jobsBox" hidden>
+      <div class="label">Scheduled</div>
+      <div id="jobs"></div>
+      <div class="empty">This computer has to be on, and your iPhone reachable, at that time.</div>
+    </div>
   </div>
   <div class="panel-foot">
+    <label class="line hint" id="timerRow" hidden>
+      <span id="timerText">Auto-stop</span>
+      <select class="field" id="timer">
+        <option value="">Off</option><option value="0">Turn off</option><option value="15">in 15 min</option><option value="30">in 30 min</option>
+        <option value="60">in 1 hour</option><option value="120">in 2 hours</option><option value="240">in 4 hours</option>
+        <option value="480">in 8 hours</option>
+      </select>
+    </label>
     <button class="real" id="real" disabled>Back to real location</button>
     <div class="ver-row">
       <span id="verTxt">hidemyiphone</span>
@@ -284,9 +357,9 @@
 <script>
 const $ = id => document.getElementById(id);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-// This page is served two ways: by the program itself (localhost), or from the website.
-// On the website it still talks to the program running on this computer.
-const HOSTED = !['localhost', '127.0.0.1'].includes(location.hostname);
+// This page is served by the program itself, on localhost or through `tailscale serve`. A copy on the website
+// still talks to the program running on this computer.
+const HOSTED = location.hostname === 'hidemyiphone.joshhuang.me';
 const API = HOSTED ? 'http://localhost:8000' : '';
 
 // The map libraries come from the internet. Without them nothing below can run, so say so plainly.
@@ -487,10 +560,11 @@ async function send(lat, lon) {
   let needsRefresh = false;
   setStatus('warn', state.spoofing ? 'Moving your phone…' : 'Connecting to your phone…');
   try {
-    const s = await api('/api/set', { lat, lon }, 200000);  // the first connect can take a couple of minutes
+    const s = await api('/api/set', { lat, lon, label: lastLabel || '' }, 200000);  // the first connect can take a couple of minutes
     stopLockedRetry();
     showError('');
     render(s);
+    loadRecents();
   } catch (e) {
     if (e.code === 'locked') waitForUnlock(lat, lon);
     else { stopLockedRetry(); showError(e.message); }
@@ -566,7 +640,7 @@ const GATES = {
   win_driver: ['Install Apple Devices first', `<p>Windows needs Apple’s free <b>Apple Devices</b> app once so it can talk to your iPhone over USB.</p>
       <a class="btn-primary-link" href="https://apps.microsoft.com/detail/9np83lwlpz9k" target="_blank" rel="noopener">Open in Microsoft Store</a>
       <p class="gate-note">This page moves on by itself as soon as it finishes installing.</p>`, true],
-  unplugged: ['Plug in your iPhone', `${stepperHtml(1)}<p>Connect it to this computer with a cable and unlock it. After setup, you can unplug and keep going over Wi‑Fi.</p>`, true],
+  unplugged: ['Plug in your iPhone', `${stepperHtml(1)}<p>Connect it to this computer with a cable and unlock it. Once it’s set up, your iPhone can hold a fake spot on its own.</p>`, true],
   trust: ['Tap Trust on your iPhone', `${stepperHtml(2)}<p>Unlock it, tap <b>Trust</b>, and enter your passcode. This page moves on by itself.</p>
       <div class="steps" style="margin-top:18px"><div class="step"><div class="phone"><div class="scr home dim">
         <div class="alert"><b>Trust This Computer?</b><p>Your settings and data will be accessible from this computer when connected.</p>
@@ -674,7 +748,7 @@ function renderNow() {
   if (!state.spoofing) $('saveForm').hidden = true;
   const full = placesCount >= MAX_PLACES;
   $('saveBtn').disabled = full;
-  $('saveBtn').textContent = full ? `${MAX_PLACES} of ${MAX_PLACES} saved. Remove one (×) to save this spot.` : '☆ Save this spot';
+  $('saveBtn').textContent = full ? `${MAX_PLACES} spots saved. Remove one (×) to save this one.` : '☆ Save this spot';
   $('fmTip').hidden = demo || !state.spoofing || localStorage.getItem('fmTipSeen') === '1';  // demo: keep the one-time tip out of the picture
   if (state.spoofing) {
     const { lat, lon } = state.location;
@@ -682,6 +756,7 @@ function renderNow() {
     const saved = Object.entries(savedPlaces).find(([, [la, lo]]) => Math.abs(la - lat) < 1e-5 && Math.abs(lo - lon) < 1e-5);
     $('nowTitle').textContent = lastLabel || saved?.[0] || 'Faked location';
     $('nowSub').textContent = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
+    if (state.route) $('nowTitle').textContent = state.route.paused ? `Paused · ${state.route.label}` : state.route.label;
   } else {
     $('nowTitle').textContent = realCity ? `Real location · ${realCity}` : 'Real location';
     $('nowSub').textContent = Array.isArray(realLoc) && !realApprox
@@ -700,7 +775,7 @@ function syncRealBtn(active) {
   const b = $('real');
   b.disabled = !active;
   b.classList.toggle('active', !!active);
-  b.textContent = active ? 'Stop faking' : 'At real location';
+  b.textContent = state.stop_requested ? 'Try stopping again' : active ? 'Stop faking' : 'At real location';
   b.title = active ? 'Stop spoofing and return your iPhone to its real GPS' : '';
 }
 
@@ -717,9 +792,23 @@ function renderUpdate(s) {
   $('updateBtn').textContent = st?.state === 'failed' ? 'Retry update' : (s.can_self_update ? 'Update & Restart' : 'Get update');
 }
 
+// The pill only claims what was checked: the phone holds the spot itself, or a wireless route just answered.
+function renderPill(s) {
+  const text = s.stop_requested ? '' : s.held ? (s.stop_at || s.jobs?.length ? '✓ Safe to unplug' : '✓ Safe to unplug or quit')
+    : !s.plugged_in || !s.spoofing ? ''
+    : s.wifi_ready ? 'Wi‑Fi ready · safe to unplug' : s.tailscale_ready ? 'Tailscale ready · safe to unplug' : 'Keep it plugged in';
+  $('wifiReady').textContent = text;
+  $('wifiReady').hidden = !text;
+}
+const hasPhone = s => (s.plugged_in && !s.device?.needs) || s.connection === 'wifi' || s.held || (!s.plugged_in && s.can_try_wireless);
+
 function render(s) {
+  if (state.stop_requested && !s.stop_requested) showError('');  // the stop we were waiting for went through
   state = s;
   renderUpdate(s);
+  renderPill(s);
+  renderTrip(s);
+  renderExtras(s);
   const us = s.update_status;
   if (us && (us.state === 'downloading' || us.state === 'restarting')) {
     stopLockedRetry();
@@ -729,11 +818,32 @@ function render(s) {
   }
   const d = s.device || {};
   const who = [d.name, d.ios && `iOS ${d.ios}`].filter(Boolean).join(' · ');
+  if (s.held) {
+    // The phone does this by itself, so a missing cable or connection is not a problem worth covering the map for.
+    gate(lockedMove ? 'locked' : null);
+    const via = s.plugged_in ? ' · plugged in' : s.connection === 'wifi' ? (s.via_tailscale ? ' · Tailscale' : ' · Wi‑Fi') : '';
+    if (s.stop_requested) setStatus('warn', 'Will stop once your iPhone is reachable');
+    else setStatus('ok', `${s.route && !s.route.paused ? 'Your iPhone is on the move' : 'Held by your iPhone'}${via}`);
+    if (s.stop_requested && !inFlight && !$('error').classList.contains('show') && s.wifi_error) showError(s.wifi_error);
+    syncRealBtn(true);
+    if (!inFlight) placeMarker(s.location.lat, s.location.lon, s.stop_requested ? 'fake pending' : 'fake');
+    centerOnce(s.location.lat, s.location.lon);
+    renderNow();
+    return;
+  }
+  if (!s.plugged_in && s.connection !== 'wifi' && !s.wanted && s.can_try_wireless) {
+    // Set up before: let the person pick a spot and try Wi‑Fi or Tailscale, instead of insisting on the cable.
+    gate(lockedMove ? 'locked' : null);
+    setStatus('idle', 'Not plugged in · will try Wi‑Fi' + (s.tailscale_ready ? ' or Tailscale' : ''));
+    syncRealBtn(false);
+    if (!inFlight) { if (Array.isArray(realLoc)) placeMarker(...realLoc, ''); else { removeMarker(); locateReal(); } }
+    renderNow();
+    return;
+  }
   if (s.driver_missing && !s.plugged_in && s.connection !== 'wifi') {
     stopLockedRetry();
     gate('win_driver');
     setStatus('warn', 'Needs Apple USB driver');
-    $('wifiReady').hidden = true;
     syncRealBtn(false);
     return;
   }
@@ -741,7 +851,6 @@ function render(s) {
     stopLockedRetry();
     gate(null);
     setStatus('warn', 'Connecting over Wi‑Fi…');
-    $('wifiReady').hidden = true;
     syncRealBtn(true);
     if (s.wanted && !inFlight) { placeMarker(s.wanted.lat, s.wanted.lon, 'fake pending'); centerOnce(s.wanted.lat, s.wanted.lon); }
     renderNow();
@@ -751,17 +860,15 @@ function render(s) {
     stopLockedRetry();
     gate(s.wanted ? 'wifi_lost' : 'unplugged', s.wanted ? s.wifi_error : null);
     setStatus('', s.wanted ? 'Lost your iPhone' : 'No phone plugged in');
-    $('wifiReady').hidden = true;
     syncRealBtn(!!s.wanted);
     if (!inFlight && !s.wanted) removeMarker();
     if (!s.wanted) lastLabel = null;
     return;
   }
-  if (d.needs) { stopLockedRetry(); gate(d.needs, d.error); setStatus('warn', 'Phone needs setup'); $('wifiReady').hidden = true; syncRealBtn(false); return; }
+  if (d.needs) { stopLockedRetry(); gate(d.needs, d.error); setStatus('warn', 'Phone needs setup'); syncRealBtn(false); return; }
   gate(lockedMove ? 'locked' : null);
-  $('wifiReady').hidden = !(s.plugged_in && s.wifi_ready);
 
-  const via = s.connection === 'wifi' ? 'over Wi‑Fi' : 'by cable';
+  const via = s.connection === 'wifi' ? (s.via_tailscale ? 'over Tailscale' : 'over Wi‑Fi') : 'by cable';
   if (!s.spoofing && s.wanted && !inFlight) {
     // A saved spot is being put back (after a restart or a replug).
     setStatus('warn', s.wifi_error || 'Putting your fake spot back…');
@@ -795,12 +902,206 @@ async function refresh(force) {
 }
 
 function go(lat, lon, label, zoom = 16) {
-  lastLabel = label;
   map.setView([lat, lon], zoom);
+  if (tab === 'route') return addStop(lat, lon, label);
+  lastLabel = label;
   send(lat, lon);
 }
 
-map.on('click', e => { if ((state.plugged_in || state.connection === 'wifi') && !state.device?.needs) { lastLabel = null; send(e.latlng.lat, e.latlng.lng); } });
+map.on('click', e => {
+  if (tab === 'route') return addStop(e.latlng.lat, e.latlng.lng, null);
+  if (demo || hasPhone(state)) { lastLabel = null; send(e.latlng.lat, e.latlng.lng); }
+});
+
+// ---- Routes, auto-stop, schedule, recents ----
+const MILES = /^en-US/i.test(navigator.language);
+const PER_KM = MILES ? 0.621371 : 1;
+const clock = t => new Date(t * 1000).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+const dist = m => { const d = m / 1000 * PER_KM; return `${d < 10 ? d.toFixed(1) : Math.round(d)} ${MILES ? 'mi' : 'km'}`; };
+const mins = s => s < 60 ? 'under a minute' : s < 3600 ? `${Math.round(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.round(s % 3600 / 60)} min`;
+$('speedUnit').textContent = MILES ? 'mph' : 'km/h';
+
+let tab = 'spot', mode = 'walk', stops = [], plan = null, planSeq = 0, stopMarkers = [], planLine = null, tripLine = null, tripId = null;
+
+function press(box, attr, value) {
+  for (const b of $(box).children) b.setAttribute('aria-pressed', b.dataset[attr] === value);
+}
+$('tabs').onclick = e => {
+  if (!e.target.dataset.tab) return;
+  tab = e.target.dataset.tab;
+  press('tabs', 'tab', tab);
+  $('tabSpot').hidden = tab !== 'spot';
+  $('tabRoute').hidden = tab !== 'route';
+  $('q').placeholder = tab === 'route' ? 'Search for a stop to add' : 'Search, or paste coordinates';
+  // Start from where the phone already is, unless you've begun a route.
+  if (tab === 'route' && !stops.length && state.spoofing) stops = [{ ...state.location, label: $('nowTitle').textContent }];
+  drawStops();
+};
+$('modes').onclick = e => {
+  if (!e.target.dataset.mode) return;
+  mode = e.target.dataset.mode;
+  press('modes', 'mode', mode);
+  $('speed').value = '';
+  makePlan();
+};
+
+function addStop(lat, lon, label) {
+  if (stops.length >= 10) return showError('A route can have up to 10 stops.');
+  stops.push({ lat, lon: ((((lon + 180) % 360) + 360) % 360) - 180, label });
+  drawStops();
+}
+const stopName = s => s.label || `${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}`;
+function drawStops() {
+  stopMarkers.forEach(m => map.removeLayer(m));
+  stopMarkers = [];
+  $('stops').textContent = '';
+  const show = tab === 'route';
+  stops.forEach((s, i) => {
+    const row = document.createElement('div');
+    row.className = 'stop-row';
+    const n = document.createElement('i'), name = document.createElement('span');
+    n.textContent = i + 1; name.textContent = stopName(s);
+    row.append(n, name, placeAction('del', '×', `Remove stop ${i + 1}`, () => { stops.splice(i, 1); drawStops(); }));
+    row.lastChild.style.cssText = 'border:0;background:none;color:var(--muted);font-size:17px;cursor:pointer';
+    $('stops').append(row);
+    if (show) stopMarkers.push(L.circleMarker([s.lat, s.lon], { radius: 6, weight: 3, color: '#0a84ff', fillColor: '#fff', fillOpacity: 1 })
+      .bindTooltip(String(i + 1), { permanent: true, direction: 'top', offset: [0, -6] }).addTo(map));
+  });
+  $('stopsHint').hidden = stops.length >= 2;
+  $('stopsHint').textContent = stops.length ? 'Now add where to go.' : 'Click the map or search to add where to start and where to go.';
+  $('stopsClear').hidden = !stops.length;
+  makePlan();
+}
+$('stopsClear').onclick = () => { stops = []; drawStops(); };
+
+async function makePlan() {
+  const seq = ++planSeq;
+  plan = null;
+  if (planLine) { map.removeLayer(planLine); planLine = null; }
+  $('routeGo').disabled = $('routeLater').disabled = true;
+  $('planText').hidden = tab !== 'route' || stops.length < 2;
+  if ($('planText').hidden || demo) return;
+  $('planText').textContent = 'Finding a route…';
+  try {
+    const p = await api('/api/route/plan', { stops: stops.map(s => [s.lat, s.lon]), mode }, 20000);
+    if (seq !== planSeq) return;
+    plan = p;
+    if (!$('speed').value) $('speed').value = Math.round(p.speed_kmh * PER_KM);
+    planLine = L.polyline(p.points, { color: '#0a84ff', weight: 4, opacity: .75, dashArray: p.on_roads ? null : '6 8', interactive: false }).addTo(map);
+    map.fitBounds(planLine.getBounds(), { paddingTopLeft: innerWidth > 520 ? [360, 40] : [30, 40], paddingBottomRight: [50, 40], maxZoom: 17 });
+    $('routeGo').disabled = $('routeLater').disabled = false;
+    planSummary();
+  } catch (e) { if (seq === planSeq) $('planText').textContent = e.message; }
+}
+const speedKmh = () => +$('speed').value / PER_KM;
+function planSummary() {
+  if (!plan) return;
+  const kmh = speedKmh();
+  $('planText').textContent = `${dist(plan.distance_m)}` + (kmh > 0 ? ` · ${mins(plan.distance_m / (kmh / 3.6))}` : '')
+    + (plan.on_roads ? '' : ' · No road route found, so this is a straight line.');
+}
+$('speed').oninput = planSummary;
+
+async function startRoute(at) {
+  if (!plan) return;
+  const go = $('routeGo'), was = go.textContent;
+  go.disabled = $('routeLater').disabled = true;
+  if (!at) go.textContent = 'Starting…';
+  try {
+    const last = stops[stops.length - 1];
+    const s = await api('/api/route/start', {
+      stops: stops.map(s => [s.lat, s.lon]), mode, speed_kmh: speedKmh() || plan.speed_kmh, label: `To ${stopName(last)}`, ...(at ? { at } : {}),
+    }, 200000);
+    showError('');
+    lastLabel = null;
+    if (at) $('routeAt').value = '';
+    else { stops = []; $('speed').value = ''; }
+    drawStops();
+    render(s);
+  } catch (e) { showError(e.message); refresh(true); }
+  finally { go.textContent = was; go.disabled = $('routeLater').disabled = !plan; }
+}
+$('routeGo').onclick = () => startRoute();
+$('routeLater').onclick = () => {
+  const t = new Date($('routeAt').value).getTime() / 1000;
+  if (!t) return showError('Pick a date and time first.');
+  startRoute(t);
+};
+
+async function renderTrip(s) {
+  const r = s.route;
+  $('trip').hidden = !r;
+  if ((r?.id ?? null) !== tripId) {
+    tripId = r?.id ?? null;
+    if (tripLine) { map.removeLayer(tripLine); tripLine = null; }
+    if (r && !demo) {
+      try {
+        const { points } = await api('/api/route');
+        if (tripId === r.id && points.length > 1) tripLine = L.polyline(points, { color: '#0a84ff', weight: 5, opacity: .8, interactive: false }).addTo(map);
+      } catch { tripId = null; }  // draw it on the next poll
+    }
+  }
+  if (!r) return;
+  $('tripBar').style.width = `${Math.min(100, 100 * r.done_m / r.distance_m)}%`;
+  const left = r.distance_m - r.done_m;
+  $('tripText').textContent = `${dist(left)} to go` + (r.paused ? '' : ` · ${mins(left / (r.speed_kmh / 3.6))}`);
+  $('tripPause').textContent = r.paused ? 'Resume' : 'Pause';
+}
+$('tripPause').onclick = async () => {
+  $('tripPause').disabled = true;
+  try { render(await api('/api/route/control', { action: state.route?.paused ? 'resume' : 'pause' }, 200000)); showError(''); }
+  catch (e) { showError(e.message); refresh(true); }
+  $('tripPause').disabled = false;
+};
+
+let jobsKey = '';
+function renderExtras(s) {
+  $('notice').hidden = !s.notice;
+  $('noticeText').textContent = s.notice || '';
+  $('timerRow').hidden = !s.spoofing || s.stop_requested;
+  $('timerText').textContent = s.stop_at ? `Stops ${clock(s.stop_at)}, if this app is open and your iPhone reachable` : 'Auto-stop';
+  $('timer').options[0].textContent = s.stop_at ? 'Change…' : 'Off';
+  $('timer').options[1].hidden = $('timer').options[1].disabled = !s.stop_at;
+  const jobs = s.jobs || [], key = JSON.stringify(jobs);
+  $('jobsBox').hidden = !jobs.length;
+  if (key === jobsKey) return;
+  jobsKey = key;
+  $('jobs').textContent = '';
+  for (const j of jobs) {
+    const wrap = document.createElement('div');
+    wrap.className = 'place';
+    const text = document.createElement('div');
+    text.className = 'row'; text.style.cursor = 'default'; text.textContent = clock(j.at);
+    const small = document.createElement('small'); small.textContent = j.label; text.append(small);
+    wrap.append(text, placeAction('del', '×', `Remove ${j.label}`, () => act('/api/schedule/delete', { id: j.id })));
+    $('jobs').append(wrap);
+  }
+}
+async function act(path, body) {
+  if (demo) return;
+  try { render(await api(path, body)); } catch (e) { showError(e.message); }
+}
+$('noticeOk').onclick = () => act('/api/notice/dismiss', {});
+$('timer').onchange = () => {
+  const v = $('timer').value;
+  $('timer').value = '';
+  $('timer').blur();
+  if (v !== '') act('/api/timer', { minutes: +v });
+};
+
+async function loadRecents() {
+  if (demo) return;
+  try { renderRecents(await api('/api/recents')); } catch {}
+}
+function renderRecents(list) {
+  $('recentsBox').hidden = !list.length;
+  $('recents').textContent = '';
+  for (const r of list.slice(0, 6)) {
+    const at = `${r.lat.toFixed(5)}, ${r.lon.toFixed(5)}`;
+    $('recents').append(row(r.label || at, r.label ? at : null, () => go(r.lat, r.lon, r.label || null)));
+  }
+}
+$('recentsClear').onclick = async () => { if (!demo) renderRecents(await api('/api/recents/clear', {})); };
 
 async function stopFaking() {
   if (demo) {
@@ -814,10 +1115,14 @@ async function stopFaking() {
   setStatus('warn', 'Restoring real location…');
   try {
     lastLabel = null;
-    render(await api('/api/clear', {}, 30000));
+    render(await api('/api/clear', {}, 200000));
+    showError('');
     if (Array.isArray(realLoc)) map.flyTo(realLoc, realApprox ? 12 : 15, { duration: 1 });
     else locateReal(true);
-  } catch (e) { showError(e.message); refresh(true); }
+  } catch (e) {
+    try { render(await api('/api/status')); } catch {}
+    showError(e.message);
+  }
 }
 $('real').onclick = stopFaking;
 
@@ -950,7 +1255,7 @@ $('q').addEventListener('keydown', e => {
   if (e.key === 'Escape') { $('q').value = ''; $('results').textContent = ''; firstHit = null; }
 });
 
-const MAX_PLACES = 5;
+const MAX_PLACES = 100;
 let placesCount = 0, savedPlaces = {};
 
 function placeAction(cls, text, title, onClick) {
@@ -993,10 +1298,8 @@ function renderPlaces(places) {
   const entries = Object.entries(places);
   savedPlaces = places;
   placesCount = entries.length;
-  $('count').textContent = `${placesCount} of ${MAX_PLACES}`;
-  $('placesHint').innerHTML = placesCount
-    ? `Save up to ${MAX_PLACES}. ✎ renames a spot, × removes it.`
-    : `Nothing saved yet. Move your phone somewhere, then tap <b>☆ Save this spot</b>. Up to ${MAX_PLACES}.`;
+  $('count').textContent = placesCount || '';
+  $('placesHint').innerHTML = placesCount ? '' : 'Nothing saved yet. Move your phone somewhere, then tap <b>☆ Save this spot</b>.';
   for (const [name, [lat, lon]] of entries) {
     const wrap = document.createElement('div');
     wrap.className = 'place';
@@ -1031,6 +1334,7 @@ $('saveForm').onsubmit = async e => {
 $('saveName').addEventListener('keydown', e => { if (e.key === 'Escape') { $('saveForm').hidden = true; renderNow(); } });
 
 api('/api/places').then(renderPlaces).catch(() => {});
+loadRecents();
 
 // ?preview=developer_mode (or trust, unplugged…) shows a setup screen without a phone, for checking the walkthrough.
 // ?preview=demo shows the page as it looks while faking, with sample data and no phone (used for screenshots).
@@ -1039,14 +1343,18 @@ if (preview === 'demo') {
   const spot = { lat: 48.85837, lon: 2.29448 };
   lastLabel = 'Eiffel Tower';
   demo = true;
-  render({ plugged_in: true, connection: 'usb', spoofing: true, wanted: spot, location: spot, device: { name: 'iPhone', ios: '27.2' } });
+  render({ plugged_in: true, connection: 'usb', spoofing: true, held: true, wanted: spot, location: spot, device: { name: 'iPhone', ios: '27.2' } });
 }
 else if (preview) {
   gate(preview === 'map' ? null : preview);
   const q = new URLSearchParams(location.search);
   if (preview === 'map') map.setView([+(q.get('lat') ?? 48.8584), +(q.get('lon') ?? 2.2945)], +(q.get('z') ?? 15));
 }
-else { refresh(); setInterval(refresh, 2000); }
+else {
+  refresh();
+  let beat = 0;
+  setInterval(() => { if (state.route || ++beat % 2 === 0) refresh(); }, 1000);  // every second while moving
+}
 </script>
 </body>
 </html>

@@ -284,7 +284,7 @@
   <!-- Default first-time install view -->
   <div id="installPanel">
     <h1>Put your iPhone anywhere on the map.</h1>
-    <p class="sub">Click a spot on your computer and Find My, Maps, and every app on your iPhone moves there. Set up once with a cable, then unplug over Wi‑Fi.</p>
+    <p class="sub">Click a spot on your computer and Find My, Maps, and every app on your iPhone moves there. Set it up once with a cable. Recent iPhones then hold the spot by themselves, so you can unplug and go. Free, open source, no account.</p>
 
     <div id="osMac">
       <div class="cmd-box">
@@ -332,7 +332,7 @@
     <div id="osIos" hidden>
       <div class="iphone-notice">
         <h2>Open this link on your Mac or PC</h2>
-        <p>Apple requires plugging your iPhone into a computer once to start location simulation. Send this link to your laptop to set it up in a minute, then you can unplug over Wi‑Fi.</p>
+        <p>Apple requires plugging your iPhone into a computer once to start location simulation. Send this link to your laptop to set it up in a minute, then you can unplug.</p>
         <button class="btn-primary" id="copyLinkBtn">Copy hidemyiphone.joshhuang.me</button>
       </div>
     </div>
@@ -408,9 +408,10 @@ function updatePanels() {
   if (showRunning) {
     $('runVerLabel').textContent = localRunning.version ? `HideMyiPhone v${localRunning.version}` : 'Running locally';
     const spoofing = !!(localStatus && (localStatus.spoofing || localStatus.wanted));
-    $('runBadge').textContent = spoofing ? (localStatus.connection === 'wifi' ? 'Faking · Wi‑Fi' : 'Faking · Cable') : 'Ready';
+    $('runBadge').textContent = localStatus?.held ? 'Held by iPhone' : spoofing ? (localStatus.connection === 'wifi' ? 'Faking · Wi‑Fi' : 'Faking · Cable') : 'Ready';
     if (localStatus?.spoofing && localStatus.location) {
-      $('runStatusTitle').textContent = `Faking ${localStatus.connection === 'wifi' ? 'over Wi‑Fi' : 'by cable'}`;
+      $('runStatusTitle').textContent = localStatus.stop_requested ? 'Stops once your iPhone is reachable'
+        : localStatus.held ? 'Held by your iPhone' : `Faking ${localStatus.connection === 'wifi' ? 'over Wi‑Fi' : 'by cable'}`;
       $('runStatusSub').textContent = `${localStatus.location.lat.toFixed(5)}, ${localStatus.location.lon.toFixed(5)}`;
     } else if (localStatus?.wanted) {
       $('runStatusTitle').textContent = localStatus.wifi_error || 'Reconnecting to your iPhone…';
@@ -471,9 +472,10 @@ $('stopRunningBtn').onclick = async () => {
   try {
     const r = await fetch(`${LOCAL_API}/api/clear`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(90000),
     });
     if (r.ok) localStatus = await r.json();
+    else probeLocalApp();  // out of reach: show that the stop is still pending
   } catch {}
   b.disabled = false;
   b.textContent = 'Stop faking';
