@@ -469,6 +469,14 @@ class EngineTest(unittest.TestCase):
         with self.assertRaises(core.UserError):
             core.get_plan({"stops": stops, "mode": "walk", "points": [[91, 0], [0, 0]]})
 
+    def test_closed_tips_stay_closed(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(core, "data_dir", return_value=Path(d)):
+            self.assertEqual(core.tips_seen(), [])
+            core.tips_seen(add="tour")
+            core.tips_seen(add="tour")
+            core.tips_seen(add="made up")
+            self.assertEqual(core.tips_seen(), ["tour"])
+
     def test_no_road_route_falls_back_to_straight_line(self):
         with mock.patch.object(core.urllib.request, "urlopen", side_effect=OSError):
             plan = core.plan_route([list(PARIS), list(NYC)], "walk")

@@ -2079,6 +2079,21 @@ def edit_recents(add: dict | None = None, clear: bool = False) -> list:
         return recents
 
 
+def tips_seen(add: str | None = None) -> list:
+    """One-time tips you've closed. The desktop app's window forgets its browser storage, so they're kept here."""
+    with places_lock:
+        path = data_dir() / "seen.json"
+        try:
+            seen = json.loads(path.read_text())
+            seen = seen if isinstance(seen, list) else []
+        except (OSError, ValueError):
+            seen = []
+        if add in ("tour", "findmy") and add not in seen:
+            seen.append(add)
+            _atomic_write(path, json.dumps(seen))
+        return seen
+
+
 def _coords(lat, lon) -> tuple[float, float]:
     lat, lon = float(lat), float(lon)
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
@@ -2224,6 +2239,8 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, edit_places(None), no_store=True)
         elif self.path == "/api/recents":
             self._send(200, edit_recents(), no_store=True)
+        elif self.path == "/api/seen":
+            self._send(200, tips_seen(), no_store=True)
         elif self.path == "/api/route":
             self._send(200, {"points": (phone.route or {}).get("points", [])}, no_store=True)
         elif self.path == "/api/status":
@@ -2281,6 +2298,8 @@ class Handler(BaseHTTPRequestHandler):
             self._api(lambda: phone.loop.call_soon_threadsafe(phone.delete_job, job_id))
         elif self.path == "/api/recents/clear":
             self._send(200, edit_recents(clear=True), no_store=True)
+        elif self.path == "/api/seen":
+            self._send(200, tips_seen(add=body["tip"]), no_store=True)
         elif self.path == "/api/phone-app":
             self._api(lambda: phone.run(phone.set_up_phone_app()))
         elif self.path == "/api/notice/dismiss":

@@ -161,6 +161,34 @@
   .gate-card.wide { max-width: 860px; }
   .gate-note { margin-top: 18px !important; font-size: 13.5px !important; }
 
+  /* First-time tour: one part of the page lit up, with a card next to it */
+  .tour { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; background: none; color: var(--ink); }
+  .tour::backdrop { background: none; }
+  .tour[open] { animation: fade .3s; }
+  .tour-light { position: absolute; border-radius: 16px; box-shadow: 0 0 0 200vmax rgba(0,0,0,.34); transition: all .5s cubic-bezier(.32,.72,0,1); }
+  .tour-card {
+    --bg: #fff; position: absolute; width: min(336px, calc(100vw - 32px)); padding: 20px 20px 16px; border-radius: 20px; background: var(--bg);
+    box-shadow: 0 20px 60px rgba(0,0,0,.3), 0 0 0 .5px var(--line); transition: left .5s cubic-bezier(.32,.72,0,1), top .5s cubic-bezier(.32,.72,0,1);
+  }
+  .tour-card::before { content: ""; position: absolute; width: 18px; height: 18px; border-radius: 3px; background: var(--bg); transform: rotate(45deg); }
+  .tour-card.beside::before { left: -7px; top: var(--point); }
+  .tour-card.above::before { bottom: -7px; left: calc(50% - 9px); }
+  .tour-card.below::before { top: -7px; left: calc(50% - 9px); }
+  .tour-card h2 { position: relative; margin: 0 0 5px; font-size: 19px; font-weight: 650; letter-spacing: -.018em; }
+  .tour-card p { position: relative; min-height: 4.35em; margin: 0; color: var(--muted); font-size: 15px; line-height: 1.45; letter-spacing: -.008em; }
+  .tour-card p b { color: var(--ink); font-weight: 600; }
+  .tour-btns { display: flex; align-items: center; margin-top: 14px; }
+  .tour-btns button { min-height: 36px; padding: 0; border: 0; background: none; color: #0071e3; font: inherit; font-size: 15px; cursor: pointer; }
+  .tour-btns .next { min-width: 76px; padding: 0 16px; border-radius: 999px; background: #0071e3; color: #fff; font-weight: 600; transition: transform .35s cubic-bezier(.32,.72,0,1); }
+  .tour-btns .next:active { transform: scale(.96); }
+  .tour-btns button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 999px; }
+  .tour-dots { display: flex; gap: 6px; margin: 0 auto; }
+  .tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: rgba(118,118,128,.35); }
+  .tour-dots i.on { background: var(--ink); }
+  .tour-btns .side { width: 76px; text-align: left; }
+  @keyframes fade { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .tour, .tour-light, .tour-card { animation: none !important; transition: none; } }
+
   /* Developer Mode walkthrough: drawn iPhone screens */
   .steps { display: flex; gap: 22px; justify-content: center; flex-wrap: wrap; margin-top: 22px; counter-reset: step; }
   .step { width: 172px; display: grid; gap: 12px; justify-items: center; }
@@ -218,6 +246,8 @@
 
   @media (prefers-color-scheme: dark) {
     :root { --ink: #f5f5f7; --muted: #98989d; --line: rgba(255,255,255,.1); --card: rgba(30,30,32,.82); --seg: rgba(118,118,128,.5); }
+    .tour-card { --bg: #2c2c2e; }
+    .tour-btns button:not(.next) { color: #2997ff; }
     button.real { background: #f5f5f7; color: #1d1d1f; }
     button.real.active { background: #ff453a; color: #fff; }
     html, body { background: #2a3140; }
@@ -355,10 +385,24 @@
     <div class="ver-row">
       <span id="verTxt">hidemyiphone</span>
       <button id="phoneAppBtn" type="button" hidden>Set up iPhone app</button>
+      <button id="tourBtn" type="button">Quick tour</button>
       <button id="checkUpdBtn" type="button">Check for updates</button>
     </div>
   </div>
 </div>
+
+<dialog class="tour" id="tour" aria-labelledby="tourTitle" aria-describedby="tourText">
+  <div class="tour-light" id="tourLight"></div>
+  <div class="tour-card" id="tourCard">
+    <h2 id="tourTitle"></h2>
+    <p id="tourText"></p>
+    <div class="tour-btns">
+      <button class="side" id="tourSide" type="button">Skip</button>
+      <span class="tour-dots" id="tourDots" role="img"></span>
+      <button class="next" id="tourNext" type="button">Next</button>
+    </div>
+  </div>
+</dialog>
 
 <script>
 const $ = id => document.getElementById(id);
@@ -683,6 +727,7 @@ const GATES = {
   updating: ['Updating HideMyiPhone', '<p>Downloading the latest version and restarting automatically. Your fake spot is preserved.</p>', true],
 };
 function gate(key, extra) {
+  if (key && $('tour').open) $('tour').close();  // the phone needs something first; the tour comes back after
   $('gate').classList.toggle('show', !!key);
   if (!key) { $('gateBody').dataset.key = ''; return; }
   const known = GATES[key];
@@ -702,7 +747,7 @@ function renderNow() {
   const full = placesCount >= MAX_PLACES;
   $('saveBtn').disabled = full;
   $('saveBtn').textContent = full ? `${MAX_PLACES} spots saved. Remove one (×) to save this one.` : '☆ Save this spot';
-  $('fmTip').hidden = demo || !state.spoofing || localStorage.getItem('fmTipSeen') === '1';  // demo: keep the one-time tip out of the picture
+  $('fmTip').hidden = demo || !state.spoofing || !seen || seen.includes('findmy');  // demo: keep the one-time tip out of the picture
   if (state.spoofing) {
     const { lat, lon } = state.location;
     // After a reload the name is gone, so recognise a saved spot by its coordinates.
@@ -843,7 +888,59 @@ function render(s) {
     else { removeMarker(); locateReal(); }
   }
   renderNow();
+  maybeTour();
 }
+
+// ---- First-time tour ----
+let seen = null;  // tips already closed; null until loaded
+const markSeen = tip => { seen = [...(seen || []), tip]; if (!demo) api('/api/seen', { tip }).catch(() => {}); };
+const TOUR = [
+  ['.search', 'Pick a place', 'Click anywhere on the map, or search here. Your iPhone moves there right away, in every app.'],
+  ['.head', 'Then unplug', 'When this says <b>Safe to unplug</b>, your iPhone holds the spot by itself. Take the cable out and go. On older iPhones, keep this app open instead.'],
+  ['#tabs', 'Or take a trip', 'In <b>Route</b>, add a few stops. Your iPhone walks, bikes or drives between them along real streets.'],
+  ['#real', 'Go back any time', 'This button brings back your real location. Restarting your iPhone does too.'],
+];
+let tourAt = 0;
+function showTour(step) {
+  tourAt = step;
+  const [target, title, text] = TOUR[step], last = step === TOUR.length - 1;
+  $('tourDots').innerHTML = TOUR.map((_, i) => `<i${i === step ? ' class="on"' : ''}></i>`).join('');
+  $('tourDots').setAttribute('aria-label', `Tip ${step + 1} of ${TOUR.length}`);
+  $('tourTitle').textContent = title;
+  $('tourText').innerHTML = text;
+  $('tourSide').textContent = step ? 'Back' : 'Skip';
+  $('tourNext').textContent = last ? 'Done' : 'Next';
+  if (!$('tour').open) $('tour').showModal();
+  $('tourNext').focus();
+  const el = document.querySelector(target);
+  el.scrollIntoView({ block: 'nearest' });
+  const r = el.getBoundingClientRect(), pad = 6, card = $('tourCard'), light = $('tourLight').style;
+  light.left = `${r.left - pad}px`; light.top = `${r.top - pad}px`;
+  light.width = `${r.width + 2 * pad}px`; light.height = `${r.height + 2 * pad}px`;
+  // Beside it where there's room, otherwise above or below.
+  const beside = r.right + 22 + card.offsetWidth < innerWidth - 12;
+  const above = !beside && r.top > card.offsetHeight + 30, top = beside ? r.top + r.height / 2 - 60 : above ? r.top - card.offsetHeight - 22 : r.bottom + 22;
+  card.style.left = `${beside ? r.right + 22 : Math.max(16, (innerWidth - card.offsetWidth) / 2)}px`;
+  const y = Math.max(12, Math.min(top, innerHeight - card.offsetHeight - 12));
+  card.style.top = `${y}px`;
+  card.className = `tour-card ${beside ? 'beside' : above ? 'above' : 'below'}`;
+  card.style.setProperty('--point', `${Math.max(16, Math.min(r.top + r.height / 2 - y - 9, card.offsetHeight - 34))}px`);  // aim the arrow
+}
+function endTour() { tourDue = false; $('tour').close(); if (!seen?.includes('tour')) markSeen('tour'); }
+$('tourNext').onclick = () => tourAt < TOUR.length - 1 ? showTour(tourAt + 1) : endTour();
+$('tourSide').onclick = () => tourAt ? showTour(tourAt - 1) : endTour();
+$('tour').addEventListener('cancel', e => { e.preventDefault(); endTour(); });  // Esc
+$('tour').onmousedown = e => { if (!e.target.closest('button')) e.preventDefault(); };  // so Enter keeps working after a stray click
+$('tourBtn').onclick = () => showTour(0);
+addEventListener('resize', () => { if ($('tour').open) showTour(tourAt); });
+// Shown once, the first time a phone is ready, unless you've clearly used this before.
+let tourDue = false;
+Promise.all([api('/api/seen'), api('/api/recents')]).then(([tips, recents]) => {
+  seen = tips;
+  tourDue = !tips.includes('tour') && !recents.length;
+  renderNow();
+}).catch(() => {});
+function maybeTour() { if (tourDue && !demo && !$('tour').open && !$('gate').classList.contains('show')) showTour(0); }
 
 let misses = 0;
 async function refresh(force) {
@@ -1348,7 +1445,7 @@ function renderPlaces(places) {
   renderNow();
 }
 
-$('fmTipOk').onclick = () => { localStorage.setItem('fmTipSeen', '1'); renderNow(); };
+$('fmTipOk').onclick = () => { markSeen('findmy'); renderNow(); };
 
 $('saveBtn').onclick = () => {
   $('saveBtn').hidden = true;

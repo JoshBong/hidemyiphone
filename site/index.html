@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>hidemyiphone</title>
+<title>hidemyiphone: put your iPhone anywhere on the map</title>
 <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.css"
       integrity="sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK" crossorigin="">
 <script src="https://unpkg.com/maplibre-gl@5.24.2/dist/maplibre-gl.js"
@@ -11,46 +11,26 @@
 <script src="map.js"></script>
 <style>
   :root {
-    --ink: oklch(0.21 0.008 260);
-    --muted: oklch(0.50 0.010 260);
-    --line: oklch(0.21 0.008 260 / 0.09);
-    --line-strong: oklch(0.21 0.008 260 / 0.16);
-    --surface: oklch(0.985 0.004 85 / 0.90);
-    --surface-solid: oklch(0.985 0.004 85);
-    --chip: oklch(0.21 0.010 260 / 0.07);
-    --chip-hover: oklch(0.21 0.010 260 / 0.12);
-    --accent: oklch(0.58 0.21 255);
-    --accent-soft: oklch(0.58 0.21 255 / 0.12);
-    --ok: oklch(0.67 0.19 148);
-    --ok-soft: oklch(0.67 0.19 148 / 0.13);
-    --danger: oklch(0.58 0.22 25);
-    --warn-soft: oklch(0.74 0.17 70 / 0.14);
-    --shadow-lg: 0 28px 70px oklch(0.15 0.02 260 / 0.24), 0 0 0 0.5px oklch(0.15 0.02 260 / 0.12);
-    --shadow-md: 0 12px 36px oklch(0.15 0.02 260 / 0.16), 0 0 0 0.5px var(--line);
+    --ink: #1d1d1f; --muted: #6e6e73; --line: rgba(0,0,0,.1); --line-strong: rgba(0,0,0,.16);
+    --surface: rgba(255,255,255,.82); --surface-solid: #fff; --chip: rgba(118,118,128,.12); --chip-hover: rgba(118,118,128,.2);
+    --accent: #0071e3; --accent-soft: rgba(0,113,227,.16); --btn: #0071e3; --btn-hover: #0077ed;
+    --ok: #30d158; --ok-soft: rgba(48,209,88,.16); --ok-ink: #177a35; --danger: #d70015;
+    --shadow-lg: 0 24px 70px rgba(0,0,0,.2), 0 0 0 .5px rgba(0,0,0,.1); --shadow-md: 0 8px 30px rgba(0,0,0,.14), 0 0 0 .5px var(--line);
+    --spring: cubic-bezier(.32,.72,0,1);
   }
   @media (prefers-color-scheme: dark) {
     :root {
-      --ink: oklch(0.95 0.005 260);
-      --muted: oklch(0.70 0.010 260);
-      --line: oklch(0.96 0.005 260 / 0.10);
-      --line-strong: oklch(0.96 0.005 260 / 0.18);
-      --surface: oklch(0.22 0.010 260 / 0.88);
-      --surface-solid: oklch(0.22 0.010 260);
-      --chip: oklch(0.96 0.005 260 / 0.09);
-      --chip-hover: oklch(0.96 0.005 260 / 0.15);
-      --accent: oklch(0.65 0.20 255);
-      --accent-soft: oklch(0.65 0.20 255 / 0.18);
-      --ok: oklch(0.72 0.19 148);
-      --ok-soft: oklch(0.72 0.19 148 / 0.16);
-      --danger: oklch(0.64 0.22 25);
-      --warn-soft: oklch(0.77 0.16 70 / 0.16);
-      --shadow-lg: 0 30px 80px oklch(0.05 0.01 260 / 0.55), 0 0 0 0.5px oklch(0.95 0.01 260 / 0.14);
+      --ink: #f5f5f7; --muted: #a1a1a6; --line: rgba(255,255,255,.12); --line-strong: rgba(255,255,255,.2);
+      --surface: rgba(30,30,32,.8); --surface-solid: #1c1c1e; --chip: rgba(118,118,128,.26); --chip-hover: rgba(118,118,128,.38);
+      --accent: #2997ff; --accent-soft: rgba(41,151,255,.22);
+      --ok-ink: #30d158; --danger: #ff453a;
+      --shadow-lg: 0 30px 80px rgba(0,0,0,.55), 0 0 0 .5px rgba(255,255,255,.14);
     }
   }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; height: 100%; overflow: hidden;
-    font: 14px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    font: 15px/1.47 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
     color: var(--ink);
     -webkit-font-smoothing: antialiased;
   }
@@ -73,10 +53,10 @@
     max-height: calc(100vh - 36px);
     overflow-y: auto;
     background: var(--surface);
-    backdrop-filter: blur(26px) saturate(1.6); -webkit-backdrop-filter: blur(26px) saturate(1.6);
-    border-radius: 20px;
+    backdrop-filter: blur(30px) saturate(1.8); -webkit-backdrop-filter: blur(30px) saturate(1.8);
+    border-radius: 24px;
     box-shadow: var(--shadow-lg);
-    padding: 22px 22px 20px;
+    padding: 24px 24px 20px;
   }
   .brand-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .brand-mark { display: flex; align-items: center; gap: 9px; font-size: 15px; font-weight: 700; letter-spacing: -0.02em; }
@@ -93,8 +73,8 @@
   }
   .os-tab.active { background: var(--surface-solid); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,0.12); }
 
-  h1 { margin: 18px 0 8px; font-size: 27px; line-height: 1.12; font-weight: 700; letter-spacing: -0.03em; }
-  .sub { margin: 0 0 16px; font-size: 14px; color: var(--muted); line-height: 1.48; }
+  h1 { margin: 22px 0 8px; font-size: 32px; line-height: 1.08; font-weight: 700; letter-spacing: -0.028em; text-wrap: balance; }
+  .sub { margin: 0 0 20px; font-size: 16px; color: var(--muted); line-height: 1.42; letter-spacing: -0.01em; }
 
   .cmd-box {
     border-radius: 13px; background: var(--chip);
@@ -102,29 +82,17 @@
   }
   .cmd-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
   .cmd-label { font-size: 12px; font-weight: 600; color: var(--muted); }
-  .cmd-badge {
-    font-size: 11.5px; font-weight: 600; color: oklch(0.45 0.16 148);
-    background: var(--ok-soft); padding: 2px 8px; border-radius: 999px;
-  }
-  @media (prefers-color-scheme: dark) { .cmd-badge { color: var(--ok); } }
-  .cmd-code {
-    display: block; padding: 9px 10px; border-radius: 8px;
-    background: var(--surface-solid); border: 0.5px solid var(--line);
-    font: 11.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
-    color: var(--ink); word-break: break-all; margin-bottom: 10px;
-  }
+  .cmd-badge { font-size: 11.5px; font-weight: 600; color: var(--ok-ink); background: var(--ok-soft); padding: 2px 8px; border-radius: 999px; }
   .btn-primary {
-    display: flex; align-items: center; justify-content: center; gap: 8px;
-    width: 100%; padding: 11px 14px; border: 0; border-radius: 11px;
-    background: var(--accent); color: #fff; font-weight: 650; font-size: 14px;
-    text-decoration: none; cursor: pointer; transition: filter 0.15s, transform 0.12s;
+    display: flex; align-items: center; justify-content: center; width: 100%; min-height: 46px; padding: 0 22px; border: 0;
+    border-radius: 999px; background: var(--btn); color: #fff; font-weight: 600; font-size: 16px; letter-spacing: -0.01em;
+    text-decoration: none; cursor: pointer; transition: background .2s, transform .35s var(--spring);
   }
-  .btn-primary:hover { filter: brightness(1.06); }
-  .btn-primary:active { transform: scale(0.99); }
-  .btn-primary.copied { background: var(--ok); }
+  .btn-primary:hover { background: var(--btn-hover); }
+  .btn-primary:active { transform: scale(.97); }
   .btn-danger {
     display: flex; align-items: center; justify-content: center; gap: 8px;
-    width: 100%; margin-top: 8px; padding: 10px 14px; border: 0; border-radius: 11px;
+    width: 100%; margin-top: 8px; min-height: 46px; padding: 0 14px; border: 0; border-radius: 999px;
     background: var(--danger); color: #fff; font-weight: 650; font-size: 13.5px;
     cursor: pointer; transition: filter 0.15s;
   }
@@ -132,7 +100,7 @@
   .btn-secondary {
     display: flex; align-items: center; justify-content: center; gap: 6px;
     width: 100%; margin-top: 8px; padding: 9px 12px; border: 0.5px solid var(--line-strong);
-    border-radius: 10px; background: transparent; color: var(--ink); font-size: 13px; font-weight: 600;
+    border-radius: 999px; background: transparent; color: var(--ink); font-size: 14px; font-weight: 600;
     text-decoration: none; cursor: pointer; transition: background 0.15s;
   }
   .btn-secondary:hover { background: var(--chip); }
@@ -150,28 +118,103 @@
   }
   .running-status b { color: var(--ink); display: block; font-size: 14px; }
 
-  .micro-steps {
-    margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 6px;
-    font-size: 12.5px; color: var(--muted);
+  /* What it does: icon, title, one line */
+  .perks { margin: 0 0 22px; padding: 0; list-style: none; display: grid; gap: 14px; }
+  .perks li { display: grid; grid-template-columns: 30px 1fr; gap: 12px; align-items: center; }
+  .perks svg { width: 30px; height: 30px; color: var(--accent); }
+  .perks b { display: block; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; line-height: 1.3; }
+  .perks span { display: block; font-size: 13.5px; color: var(--muted); line-height: 1.35; }
+  .under { margin: 10px 0 0; text-align: center; font-size: 13px; color: var(--muted); }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  /* Setup guide: one step per screen */
+  .guide {
+    width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); padding: 0; border: 0; border-radius: 28px;
+    background: var(--surface-solid); color: var(--ink); box-shadow: var(--shadow-lg); overflow: hidden auto;
   }
-  .micro-steps li { display: flex; align-items: flex-start; gap: 8px; }
-  .micro-steps li > span:last-child { min-width: 0; }
-  .micro-steps .num {
-    flex: none; width: 18px; height: 18px; border-radius: 50%;
-    background: var(--chip); color: var(--ink);
-    display: inline-grid; place-items: center; font-size: 11px; font-weight: 700;
+  .guide[open] { animation: rise .5s var(--spring); }
+  .guide::backdrop { background: rgba(0,0,0,.32); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); animation: fade .3s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(24px) scale(.96); } }
+  @keyframes fade { from { opacity: 0; } }
+  @keyframes ahead { from { opacity: 0; transform: translateX(56px); } }
+  @keyframes back { from { opacity: 0; transform: translateX(-56px); } }
+  .round {
+    position: absolute; top: 16px; z-index: 5; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(255,255,255,.75); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); color: #3a3a3c; cursor: pointer;
   }
-  .dmg-box {
-    margin-top: 10px; padding: 11px 12px; border-radius: 11px;
-    background: var(--warn-soft); font-size: 12.5px; color: var(--ink); line-height: 1.45;
-  }
-  .dmg-links { display: flex; gap: 8px; margin-bottom: 8px; }
-  .dmg-links a {
-    flex: 1; text-align: center; padding: 7px 8px; border-radius: 8px;
-    background: var(--surface-solid); border: 0.5px solid var(--line-strong);
-    color: var(--ink); text-decoration: none; font-weight: 600; font-size: 12px;
-  }
-  .dmg-links a:hover { background: var(--chip-hover); }
+  .round:hover { background: #fff; }
+  .round svg { width: 15px; height: 15px; }
+  #guideClose { right: 16px; } #guideBack { left: 16px; }
+  .slide { display: grid; grid-template-rows: 248px 1fr auto; min-height: 566px; text-align: center; }
+  .slide.ahead > * { animation: ahead .5s var(--spring) backwards; }
+  .slide.back > * { animation: back .5s var(--spring) backwards; }
+  .slide > .pic { animation: fade .4s !important; }
+  .slide > .say { animation-delay: .04s; }
+  .slide > .act { animation-delay: .08s; }
+  .say { padding: 28px 36px 0; }
+  .slide h2 { margin: 0 0 8px; font-size: 30px; line-height: 1.1; font-weight: 700; letter-spacing: -0.026em; text-wrap: balance; }
+  .slide p { margin: 0 auto; max-width: 40ch; font-size: 17px; line-height: 1.42; color: var(--muted); letter-spacing: -0.012em; text-wrap: pretty; }
+  .act { display: grid; justify-items: center; align-content: start; gap: 4px; min-height: 108px; padding: 18px 36px 0; }
+  .act .btn-primary { width: min(300px, 100%); }
+  .quiet { min-height: 40px; padding: 0 12px; border: 0; background: none; color: var(--accent); font-size: 15px; display: inline-grid; place-items: center; text-decoration: none; cursor: pointer; }
+  .quiet:hover { text-decoration: underline; }
+  .dots { display: flex; justify-content: center; gap: 8px; padding: 6px 0 24px; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--line-strong); transition: background .3s, transform .5s var(--spring); }
+  .dots i.on { background: var(--ink); transform: scale(1.15); }
+  .keys { display: grid; gap: 10px; width: max-content; max-width: 100%; margin: 14px auto 0; padding: 0; list-style: none; text-align: left; font-size: 16px; }
+  .keys li { display: grid; grid-template-columns: 24px 1fr; gap: 10px; align-items: center; counter-increment: key; }
+  .keys li::before { content: counter(key); width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: var(--chip); font-size: 13px; font-weight: 600; }
+  kbd { padding: 2px 8px; border-radius: 7px; background: var(--chip); font: 600 14px/1.5 inherit; font-family: inherit; white-space: nowrap; }
+
+  /* The pictures: small drawings of what you'll see. Always light, like the real windows. */
+  .pic { position: relative; display: grid; place-items: center; overflow: hidden; background: linear-gradient(145deg, #a9cdfb, #c3b7f3 58%, #f6cdb9); color: #1d1d1f; font-size: 14px; line-height: 1.35; text-align: center; }
+  .win { width: 340px; max-width: 82%; border-radius: 13px; background: #fdfdfd; box-shadow: 0 18px 50px rgba(30,20,70,.28), 0 0 0 .5px rgba(0,0,0,.12); overflow: hidden; text-align: left; }
+  .win .bar { display: flex; gap: 7px; padding: 11px 12px; background: #f0f0f2; }
+  .win .bar i { width: 11px; height: 11px; border-radius: 50%; background: #ff5f57; } .win .bar i + i { background: #febc2e; } .win .bar i + i + i { background: #28c840; }
+  .win .in { padding: 20px; }
+  .term { background: #1e1e20; color: #e8e8ea; font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; word-break: break-all; }
+  .term .in { padding: 12px 14px 44px; }
+  .spotl { position: absolute; bottom: 46px; display: flex; align-items: center; gap: 12px; width: 300px; max-width: 74%; padding: 13px 18px; border-radius: 20px; background: rgba(255,255,255,.9); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px); box-shadow: 0 18px 50px rgba(30,20,70,.35), 0 0 0 .5px rgba(0,0,0,.12); font-size: 21px; text-align: left; }
+  .spotl svg { width: 21px; height: 21px; color: #6e6e73; }
+  .spotl span { overflow: hidden; white-space: nowrap; border-right: 2px solid #0071e3; animation: type 3.6s steps(8) infinite; }
+  @keyframes type { 0%, 12% { max-width: 0; } 50%, 100% { max-width: 8.2ch; } }
+  .line-card { max-width: calc(100% - 40px); padding: 22px 24px; border-radius: 18px; background: #fff; box-shadow: 0 18px 50px rgba(30,20,70,.24), 0 0 0 .5px rgba(0,0,0,.1); font: 13px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: left; user-select: all; -webkit-user-select: all; }
+  .tap { animation: tap 1.8s ease-in-out infinite; }
+  @keyframes tap { 0%, 100% { box-shadow: 0 0 0 0 rgba(0,113,227,.55); } 50% { box-shadow: 0 0 0 7px rgba(0,113,227,.12); } }
+  .msg { width: 262px; padding: 20px 18px 16px; border-radius: 20px; background: rgba(250,250,252,.96); box-shadow: 0 18px 50px rgba(30,20,70,.3), 0 0 0 .5px rgba(0,0,0,.12); font-size: 13px; }
+  .msg b { display: block; margin-bottom: 4px; font-size: 15px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .two span { padding: 7px 2px; border-radius: 9px; background: #e5e5ea; font-size: 13px; font-weight: 500; }
+  .two .tap, .setrow .tap { background: #0071e3; color: #fff; }
+  .app { width: 78px; height: 78px; margin: 0 auto 8px; border-radius: 19px; display: grid; place-items: center; background: linear-gradient(#fff, #eef3fb); box-shadow: 0 6px 16px rgba(30,20,70,.22), 0 0 0 .5px rgba(0,0,0,.08); }
+  .app::before { content: ""; width: 28px; height: 28px; border-radius: 50%; background: #0a84ff; box-shadow: 0 0 0 11px rgba(10,132,255,.18); }
+  .msg .app { width: 52px; height: 52px; border-radius: 13px; margin-bottom: 10px; } .msg .app::before { width: 18px; height: 18px; box-shadow: 0 0 0 7px rgba(10,132,255,.18); }
+  .drag { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; padding: 26px 34px 22px !important; text-align: center; font-size: 13px; }
+  .drag .app { position: relative; z-index: 2; animation: drag 3s var(--spring) infinite; }
+  @keyframes drag { 0%, 18% { transform: none; opacity: 1; } 62% { transform: translateX(156px) scale(.62); opacity: 1; } 78%, 92% { transform: translateX(156px) scale(.4); opacity: 0; } 93% { transform: none; opacity: 0; } 100% { opacity: 1; } }
+  .folder { width: 84px; height: 64px; margin: 11px auto 11px; border-radius: 4px 11px 11px 11px; background: linear-gradient(#7cc6fb, #4aa5ee); position: relative; }
+  .folder::before { content: ""; position: absolute; top: -8px; left: 0; width: 36px; height: 13px; border-radius: 6px 6px 0 0; background: #7cc6fb; }
+  .setrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 12px; padding: 12px; border-radius: 11px; background: #f2f2f5; font-size: 13px; }
+  .setrow span { flex: none; padding: 6px 12px; border-radius: 8px; font-weight: 500; }
+  .smart { width: 330px; max-width: 82%; padding: 24px; background: #0b5cad; color: #fff; box-shadow: 0 18px 50px rgba(30,20,70,.3); text-align: left; font-size: 13px; }
+  .smart b { display: block; margin-bottom: 10px; font-size: 19px; font-weight: 500; }
+  .smart u { display: inline-block; padding: 1px 5px; border-radius: 4px; }
+  .smart .run { display: block; width: max-content; margin: 22px 0 0 auto; padding: 6px 14px; background: #fff; color: #0b3d73; font-weight: 600; }
+  .smart .tap { --t: 1; animation-name: tapw; } @keyframes tapw { 0%, 100% { box-shadow: 0 0 0 1px rgba(255,255,255,.9); } 50% { box-shadow: 0 0 0 6px rgba(255,255,255,.3); } }
+  .ph { align-self: end; width: 236px; height: 236px; padding: 9px 9px 0; border-radius: 46px 46px 0 0; background: #1c1c1e; box-shadow: 0 18px 50px rgba(30,20,70,.35), inset 0 0 0 1.5px #48484a; }
+  .ph > div { position: relative; display: grid; place-items: center; height: 100%; border-radius: 37px 37px 0 0; background: linear-gradient(160deg, #eef3fc, #dfe3f3); }
+  .ph > div::before { content: ""; position: absolute; top: 9px; width: 66px; height: 19px; border-radius: 10px; background: #1c1c1e; }
+  .ph .msg { width: 88%; padding: 16px 12px 12px; box-shadow: 0 8px 26px rgba(30,20,70,.2); }
+  .pick { display: grid; gap: 10px; width: min(340px, 100%); }
+  .pick a { display: flex; align-items: center; justify-content: space-between; min-height: 50px; padding: 0 18px; border-radius: 14px; background: var(--chip); color: var(--ink); font-size: 16px; font-weight: 600; text-decoration: none; }
+  .pick a:hover { background: var(--chip-hover); }
+  .pick a.mine { background: var(--btn); color: #fff; }
+  .pick small { font-size: 14px; font-weight: 400; color: var(--muted); } .pick .mine small { color: #fff; }
+  .macs { display: flex; align-items: end; gap: 26px; }
+  .macs div { width: 176px; } .macs div::before { content: ""; display: block; height: 108px; border: 7px solid #1c1c1e; border-radius: 13px 13px 3px 3px; background: linear-gradient(150deg, #6ea8f7, #b795f0); box-shadow: 0 18px 50px rgba(30,20,70,.3); }
+  .macs div::after { content: ""; display: block; height: 9px; margin: 0 -17px; border-radius: 2px 2px 12px 12px; background: #c9c9ce; }
+
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after, ::backdrop { animation: none !important; transition: none !important; } .tap { box-shadow: 0 0 0 4px rgba(0,113,227,.4); } }
 
   .iphone-notice { padding: 15px; border-radius: 14px; background: var(--chip); }
   .iphone-notice h2 { margin: 0 0 6px; font-size: 16px; font-weight: 650; letter-spacing: -0.01em; }
@@ -179,8 +222,7 @@
 
   .try-strip { margin-top: 16px; padding-top: 14px; border-top: 0.5px solid var(--line); }
   .try-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-  .try-head span { font-size: 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
-  .try-head small { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .try-head span { font-size: 14px; font-weight: 600; }
   .spot-pills { display: flex; flex-wrap: wrap; gap: 6px; }
   .spot-pill {
     padding: 6px 11px; border: 0; border-radius: 999px;
@@ -188,9 +230,8 @@
     transition: background 0.15s, color 0.15s;
   }
   .spot-pill:hover { background: var(--chip-hover); }
-  .spot-pill.active { background: var(--ink); color: var(--surface-solid); }
-  .spot-pill.home-pill { background: var(--ok-soft); color: oklch(0.45 0.16 148); font-weight: 600; }
-  @media (prefers-color-scheme: dark) { .spot-pill.home-pill { color: var(--ok); } }
+  .spot-pill.active { background: var(--btn); color: #fff; }
+  .spot-pill.home-pill { background: var(--ok-soft); color: var(--ok-ink); font-weight: 600; }
 
   .foot-links {
     margin-top: 14px; padding-top: 12px; border-top: 0.5px solid var(--line);
@@ -233,7 +274,11 @@
       top: auto; bottom: 0; left: 0; width: 100%; max-height: 78vh;
       border-radius: 20px 20px 0 0; padding: 18px 18px 22px;
     }
-    h1 { font-size: 23px; margin-top: 14px; }
+    h1 { font-size: 28px; margin-top: 16px; }
+    .guide { width: 100vw; max-width: none; margin: auto 0 0; border-radius: 24px 24px 0 0; }
+    .say, .act { padding-left: 22px; padding-right: 22px; }
+    .slide h2 { font-size: 26px; }
+    .slide p { font-size: 16px; }
   }
 </style>
 </head>
@@ -252,7 +297,7 @@
 
   <!-- Shown automatically when HideMyiPhone is already running on this computer -->
   <div id="runningPanel" hidden>
-    <h1 style="font-size:24px">HideMyiPhone is running.</h1>
+    <h1 style="font-size:28px">HideMyiPhone is running.</h1>
     <div class="cmd-box">
       <div class="cmd-top">
         <span class="cmd-label" id="runVerLabel">Connected on this computer</span>
@@ -272,7 +317,7 @@
 
   <!-- Shown automatically for returning users who already installed on this Mac -->
   <div id="installedPanel" hidden>
-    <h1 style="font-size:24px">Welcome back.</h1>
+    <h1 style="font-size:28px">Welcome back.</h1>
     <p class="sub">Looks like you already installed HideMyiPhone on this computer.</p>
     <div class="cmd-box">
       <a class="btn-primary" id="launchSchemeBtn" href="hidemyiphone://open">Open HideMyiPhone</a>
@@ -286,64 +331,41 @@
   <!-- Default first-time install view -->
   <div id="installPanel">
     <h1>Put your iPhone anywhere on the map.</h1>
-    <p class="sub">Click a spot on your computer and Find My, Maps, and every app on your iPhone moves there. Set it up once with a cable. Recent iPhones then hold the spot by themselves, so you can unplug and go. Free, open source, no account.</p>
+    <p class="sub">Click a spot on your computer, and Find My, Maps and every other app on your iPhone shows you there.</p>
+    <ul class="perks">
+      <li><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 26s8.5-7.4 8.5-13.6A8.5 8.5 0 0 0 6.5 12.4C6.5 18.6 15 26 15 26Z"/><circle cx="15" cy="12.5" r="3"/></svg><div><b>Set it, unplug and go</b><span>Recent iPhones hold the spot by themselves.</span></div></li>
+      <li><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7" cy="23" r="3"/><circle cx="23" cy="7" r="3"/><path d="M20 7h-7.5a4 4 0 0 0 0 8h5a4 4 0 0 1 0 8H10"/></svg><div><b>Take a trip</b><span>Walk, bike or drive along real streets.</span></div></li>
+      <li><svg viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m10.5 9-6 6 6 6M19.5 9l6 6-6 6"/></svg><div><b>Free and open source</b><span>No account and no jailbreak.</span></div></li>
+    </ul>
 
     <div id="osMac">
-      <div class="cmd-box">
-        <div class="cmd-top">
-          <span class="cmd-label">Fastest on Mac (10 seconds)</span>
-          <span class="cmd-badge">No Apple warning</span>
-        </div>
-        <code class="cmd-code">curl -fsSL https://hidemyiphone.joshhuang.me/run | sh</code>
-        <button class="btn-primary" id="copyMacCmd">Copy install command</button>
-        <ol class="micro-steps">
-          <li><span class="num">1</span><span>Press <b>⌘ Space</b>, type <b>Terminal</b>, hit Enter</span></li>
-          <li><span class="num">2</span><span>Paste with <b>⌘ V</b> and hit Enter (app opens itself)</span></li>
-        </ol>
-      </div>
-      <button class="btn-secondary" id="toggleDmg">Or download Mac app (.dmg)</button>
-      <div class="dmg-box" id="dmgBox" hidden>
-        <div class="dmg-links">
-          <a id="dmgArm" href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-mac-arm64.dmg">Apple Silicon (M1–M4)</a>
-          <a id="dmgIntel" href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-mac-x64.dmg">Intel Mac</a>
-        </div>
-        Because this app isn't notarized with Apple, macOS will block the .dmg once. Open <b>System Settings → Privacy &amp; Security</b>, scroll down, and click <b>Open Anyway</b>.
-      </div>
+      <button class="btn-primary" id="installMac">Install on your Mac</button>
+      <p class="under">Takes a few minutes. You need a cable the first time.</p>
       <div class="link-row">
-        Already have it? <a id="alreadyInstalledMac" href="hidemyiphone://open">Open HideMyiPhone →</a>
+        Already have it? <a id="alreadyInstalledMac" href="hidemyiphone://open">Open HideMyiPhone</a>
       </div>
     </div>
 
     <div id="osWin" hidden>
-      <div class="cmd-box">
-        <div class="cmd-top">
-          <span class="cmd-label">Windows 10 / 11 (64-bit)</span>
-          <span class="cmd-badge">Standalone .exe</span>
-        </div>
-        <a class="btn-primary" id="winDlLink" href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-win-x64.exe">Download HideMyiPhone.exe</a>
-        <ol class="micro-steps">
-          <li><span class="num">1</span><span>If Windows SmartScreen appears, click <b>More info → Run anyway</b></span></li>
-          <li><span class="num">2</span><span>Needs Apple's free <b>Apple Devices</b> app installed for USB</span></li>
-        </ol>
-      </div>
+      <a class="btn-primary" id="winDlLink" href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-win-x64.exe">Download for Windows</a>
+      <p class="under">Windows 10 or 11. You need a cable the first time.</p>
       <div class="link-row">
-        Already running it? <a href="http://localhost:8000">Open localhost:8000 →</a>
+        <button id="winHelp" type="button">See the steps</button> · Already running? <a href="http://localhost:8000">Open it</a>
       </div>
     </div>
 
     <div id="osIos" hidden>
       <div class="iphone-notice">
-        <h2>Open this link on your Mac or PC</h2>
-        <p>Apple requires plugging your iPhone into a computer once to start location simulation. Send this link to your laptop to set it up in a minute, then you can unplug.</p>
-        <button class="btn-primary" id="copyLinkBtn">Copy hidemyiphone.joshhuang.me</button>
+        <h2>Open this page on your Mac or PC</h2>
+        <p>Your iPhone has to be plugged into a computer once. Send yourself the link, set it up there, then unplug.</p>
+        <button class="btn-primary" id="copyLinkBtn">Copy link</button>
       </div>
     </div>
   </div>
 
   <div class="try-strip">
     <div class="try-head">
-      <span id="tryHeading">Try the live map</span>
-      <small id="webCoords">48.85837, 2.29448</small>
+      <span>Try it on the map</span>
     </div>
     <div class="spot-pills" id="webSpots"></div>
   </div>
@@ -353,6 +375,64 @@
     <a href="https://github.com/JoshBong/hidemyiphone" target="_blank" rel="noopener">GitHub</a>
   </div>
 </aside>
+
+<dialog class="guide" id="guide" aria-label="Setup guide">
+  <button class="round" id="guideBack" type="button" aria-label="Back"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 2.5 4.5 8l5.5 5.5"/></svg></button>
+  <button class="round" id="guideClose" type="button" aria-label="Close"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 3 10 10M13 3 3 13"/></svg></button>
+  <div aria-live="polite">
+    <section class="slide" data-way="term" hidden>
+      <div class="pic"><div class="line-card">curl -fsSL https://hidemyiphone.joshhuang.me/run | sh</div></div>
+      <div class="say"><h2>Copy one line</h2><p>It downloads HideMyiPhone and sets it up on your Mac.</p></div>
+      <div class="act"><button class="btn-primary" id="copyMacCmd" type="button">Copy</button><button class="quiet" data-go="dmg" type="button">Download the app instead</button></div>
+    </section>
+    <section class="slide" data-way="term" hidden>
+      <div class="pic" aria-hidden="true"><div class="win term"><div class="bar"><i></i><i></i><i></i></div><div class="in">~ % curl -fsSL https://hidemyi…<br>Downloading HideMyiPhone…</div></div><div class="spotl"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5.5"/><path d="m13 13 4.5 4.5"/></svg><span>Terminal</span></div></div>
+      <div class="say"><h2>Paste it in Terminal</h2><ol class="keys"><li><span>Press <kbd>⌘ Space</kbd></span></li><li><span>Type <kbd>Terminal</kbd> and press <kbd>Return</kbd></span></li><li><span>Press <kbd>⌘ V</kbd>, then <kbd>Return</kbd></span></li></ol><p style="margin-top:14px">HideMyiPhone opens by itself when it’s done.</p></div>
+      <div class="act"><button class="btn-primary" data-next type="button">Continue</button></div>
+    </section>
+    <section class="slide" data-way="dmg" hidden>
+      <div class="pic" aria-hidden="true"><div class="macs"><div></div></div></div>
+      <div class="say"><h2>Which Mac do you have?</h2><p id="whichMac">Open the Apple menu, then About This Mac. If it says Chip, choose Apple silicon.</p></div>
+      <div class="act"><div class="pick"><a id="dmgArm" href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-mac-arm64.dmg">Apple silicon <small>M1 or newer</small></a><a id="dmgIntel" href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-mac-x64.dmg">Intel <small>2020 or older</small></a></div><button class="quiet" data-go="term" type="button">Use Terminal instead, with fewer steps</button></div>
+    </section>
+    <section class="slide" data-way="dmg" hidden>
+      <div class="pic" aria-hidden="true"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="in drag"><div><div class="app"></div>HideMyiPhone</div><div><div class="folder"></div>Applications</div></div></div></div>
+      <div class="say"><h2>Drag it to Applications</h2><p>Open the download, then drag HideMyiPhone onto the folder.</p></div>
+      <div class="act"><button class="btn-primary" data-next type="button">Continue</button></div>
+    </section>
+    <section class="slide" data-way="dmg" hidden>
+      <div class="pic" aria-hidden="true"><div class="msg"><div class="app"></div><b>“HideMyiPhone” Not Opened</b>Apple could not verify it.<div class="two"><span>Move to Trash</span><span class="tap">Done</span></div></div></div>
+      <div class="say"><h2>Open it, then click Done</h2><p>macOS stops it the first time because it isn’t registered with Apple.</p></div>
+      <div class="act"><button class="btn-primary" data-next type="button">Continue</button></div>
+    </section>
+    <section class="slide" data-way="dmg" hidden>
+      <div class="pic" aria-hidden="true"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="in"><b>Privacy &amp; Security</b><div class="setrow">“HideMyiPhone” was blocked<span class="tap">Open Anyway</span></div></div></div></div>
+      <div class="say"><h2>Click Open Anyway</h2><p>In System Settings, open Privacy &amp; Security and scroll down. You only do this once.</p></div>
+      <div class="act"><button class="btn-primary" data-next type="button">Continue</button></div>
+    </section>
+    <section class="slide" data-way="win" hidden>
+      <div class="pic" aria-hidden="true"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="in"><b>Downloads</b><div class="setrow">HideMyiPhone-win-x64.exe<span class="tap">Open</span></div></div></div></div>
+      <div class="say"><h2>Open the download</h2><p>It’s in your Downloads folder. There’s nothing to install.</p></div>
+      <div class="act"><button class="btn-primary" data-next type="button">Continue</button><a class="quiet" href="https://github.com/JoshBong/hidemyiphone/releases/latest/download/HideMyiPhone-win-x64.exe">Download again</a></div>
+    </section>
+    <section class="slide" data-way="win" hidden>
+      <div class="pic" aria-hidden="true"><div class="smart"><b>Windows protected your PC</b><u class="tap">More info</u><span class="run tap">Run anyway</span></div></div>
+      <div class="say"><h2>Click More info, then Run anyway</h2><p>Windows shows this for small free apps. If you don’t see it, keep going.</p></div>
+      <div class="act"><button class="btn-primary" data-next type="button">Continue</button></div>
+    </section>
+    <section class="slide" data-way="win" hidden>
+      <div class="pic" aria-hidden="true"><div class="win"><div class="bar"><i></i><i></i><i></i></div><div class="in"><b>Apple Devices</b><div class="setrow">Free, from Apple<span class="tap">Get</span></div></div></div></div>
+      <div class="say"><h2>Get Apple Devices</h2><p>Windows needs this free Apple app to talk to an iPhone.</p></div>
+      <div class="act"><a class="btn-primary" data-next href="https://apps.microsoft.com/detail/9np83lwlpz9k" target="_blank" rel="noopener">Open Microsoft Store</a><button class="quiet" data-next type="button">I already have it</button></div>
+    </section>
+    <section class="slide" data-way="term dmg win" hidden>
+      <div class="pic" aria-hidden="true"><div class="ph"><div><div class="msg"><b>Trust This Computer?</b><div class="two"><span>Don’t Trust</span><span class="tap">Trust</span></div></div></div></div></div>
+      <div class="say"><h2>Plug in your iPhone</h2><p>Unlock it and tap Trust. HideMyiPhone shows you the rest.</p></div>
+      <div class="act"><button class="btn-primary" id="guideDone" type="button">Done</button></div>
+    </section>
+  </div>
+  <div class="dots" id="dots" role="img"></div>
+</dialog>
 
 <div class="map-toast">
   <span class="pulse-dot" id="toastDot"></span>
@@ -381,6 +461,7 @@ const currentOS = detectOS();
 let localRunning = null;   // { version, desktop, update }
 let localStatus = null;    // /api/status from running local app
 let forceShowInstall = false;
+let wasRunning = false;
 
 function selectOS(os) {
   document.querySelectorAll('.os-tab').forEach(t => t.classList.toggle('active', t.dataset.os === os));
@@ -406,6 +487,11 @@ function updatePanels() {
   $('installedPanel').hidden = !showInstalled;
   $('installPanel').hidden = showRunning || showInstalled;
   $('brandDot').classList.toggle('ok', !!localRunning);
+
+  // They're following the guide and the app just opened: on to the last step.
+  if (localRunning && !wasRunning && $('guide').open) { step = slidesOf(way).length - 1; showSlide('ahead'); }
+  wasRunning = !!localRunning;
+  $('guideDone').textContent = localRunning ? 'Open HideMyiPhone' : 'Done';
 
   if (showRunning) {
     $('runVerLabel').textContent = localRunning.version ? `HideMyiPhone v${localRunning.version}` : 'Running locally';
@@ -493,13 +579,56 @@ function flashCopy(btn, text, orig) {
   btn.classList.add('copied');
   setTimeout(() => { btn.textContent = orig; btn.classList.remove('copied'); }, 1800);
 }
-$('copyMacCmd').onclick = () => { markInstalled(); flashCopy($('copyMacCmd'), 'curl -fsSL https://hidemyiphone.joshhuang.me/run | sh', 'Copy install command'); };
-$('copyLinkBtn').onclick = () => flashCopy($('copyLinkBtn'), 'https://hidemyiphone.joshhuang.me', 'Copy hidemyiphone.joshhuang.me');
-$('toggleDmg').onclick = () => { $('dmgBox').hidden = !$('dmgBox').hidden; };
-$('dmgArm').onclick = markInstalled;
-$('dmgIntel').onclick = markInstalled;
-$('winDlLink').onclick = markInstalled;
+$('copyMacCmd').onclick = async () => {
+  const b = $('copyMacCmd');
+  try { await navigator.clipboard.writeText('curl -fsSL https://hidemyiphone.joshhuang.me/run | sh'); }
+  catch { b.textContent = 'Select the line and press ⌘ C'; return; }
+  b.textContent = 'Copied';
+  setTimeout(() => { if ($('guide').open) turn(1); b.textContent = 'Copy'; }, 650);
+};
+$('copyLinkBtn').onclick = () => flashCopy($('copyLinkBtn'), 'https://hidemyiphone.joshhuang.me', 'Copy link');
 $('alreadyInstalledMac').onclick = markInstalled;
+
+// The setup guide, one step per screen. `way` is how they install: 'term' or 'dmg' on a Mac, 'win' on Windows.
+let way = 'term', step = 0;
+const slidesOf = w => [...document.querySelectorAll('.slide')].filter(s => s.dataset.way.split(' ').includes(w));
+function showSlide(direction) {
+  const slides = slidesOf(way), now = slides[step];
+  document.querySelectorAll('.slide').forEach(s => { s.hidden = s !== now; s.classList.remove('ahead', 'back'); });
+  if (direction) now.classList.add(direction);
+  $('guideBack').hidden = !step;
+  $('dots').innerHTML = slides.map((_, i) => `<i${i === step ? ' class="on"' : ''}></i>`).join('');
+  $('dots').setAttribute('aria-label', `Step ${step + 1} of ${slides.length}`);
+  $('guide').scrollTop = 0;
+  now.querySelector('.btn-primary, .mine, .pick a').focus({ preventScroll: true });
+}
+function turn(by) {
+  step = Math.max(0, Math.min(slidesOf(way).length - 1, step + by));
+  showSlide(by > 0 ? 'ahead' : 'back');
+}
+function openGuide(w) {
+  way = w; step = 0;
+  if (!$('guide').open) { $('guide').showModal(); showSlide(); } else showSlide('ahead');
+}
+$('installMac').onclick = () => openGuide('term');
+$('winDlLink').onclick = () => openGuide('win');  // the link itself starts the download
+$('winHelp').onclick = () => openGuide('win');
+document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => openGuide(b.dataset.go));
+document.querySelectorAll('[data-next], .pick a').forEach(b => b.addEventListener('click', () => turn(1)));
+$('guideBack').onclick = () => turn(-1);
+$('guideClose').onclick = () => $('guide').close();
+$('guideDone').onclick = () => { $('guide').close(); if (localRunning) $('openRunningBtn').click(); };
+$('guide').onclick = e => { if (e.target === $('guide')) $('guide').close(); };  // a click outside it
+$('guide').addEventListener('keydown', e => { if (e.key === 'ArrowLeft' && step) turn(-1); });
+// Chrome and Edge can say which kind of Mac this is; Safari can't.
+navigator.userAgentData?.getHighEntropyValues?.(['architecture']).then(({ architecture, platform }) => {
+  if (platform !== 'macOS' || !architecture) return;
+  const mine = $(architecture === 'arm' ? 'dmgArm' : 'dmgIntel');
+  mine.classList.add('mine');
+  mine.querySelector('small').textContent = 'Your Mac';
+  $('whichMac').textContent = 'Yours is highlighted below.';
+  $('whichMac').previousElementSibling.textContent = 'Download the app';
+}).catch(() => {});
 
 updatePanels();
 probeLocalApp();
@@ -561,7 +690,6 @@ if (map) {
     setPinStyle(real);
     if (fly) flyTo(lat, lon, zoom);
     const coordStr = `${lat.toFixed(5)}, ${lon.toFixed(5)}`;
-    $('webCoords').textContent = coordStr;
     $('mapToastTxt').textContent = real ? `${activeSpot} (${coordStr})` : `Preview pin: ${activeSpot} (${coordStr})`;
     renderSpots();
   }
