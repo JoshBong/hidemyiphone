@@ -1,5 +1,5 @@
 {
-  "version": "1.0.3",
+  "version": "1.0.4",
   "url": "https://hidemyiphone.joshhuang.me/",
-  "notes": "On iOS 17 and later your iPhone holds the fake location by itself, so it stays after you unplug. Adds routes, a schedule and auto-stop."
+  "notes": "A new 3D map with landmarks, a cleaner dark mode and a globe."
 }

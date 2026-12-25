@@ -37,7 +37,8 @@ def _run_smoke_test(out_path: str) -> None:
             from PyObjCTools import AppHelper  # noqa: F401
         elif sys.platform == "win32":
             import pystray  # noqa: F401
-        assert (core.ASSETS / "index.html").is_file(), f"Missing bundled index.html in {core.ASSETS}"
+        for name in ("index.html", "site/map.js"):
+            assert (core.ASSETS / name).is_file(), f"Missing bundled {name} in {core.ASSETS}"
         assert core.data_dir().is_dir(), "Could not create user data directory"
         msg = f"SMOKE OK (frozen={getattr(sys, 'frozen', False)}, assets={core.ASSETS}, data={core.data_dir()})\n"
         if out_path:

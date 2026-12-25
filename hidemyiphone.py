@@ -82,12 +82,12 @@ if getattr(sys, "frozen", False) and sys.platform == "darwin":
 HERE = Path(__file__).parent
 ASSETS = Path(getattr(sys, "_MEIPASS", HERE))
 HOST, PORT = "127.0.0.1", 8000
-VERSION = "1.0.3"
+VERSION = "1.0.4"
 SITE_URL = "https://hidemyiphone.joshhuang.me"
 VERSION_URL = f"{SITE_URL}/version.json"
 RELEASE_REPO = "JoshBong/hidemyiphone"
 PHONE_APP_ID = "app.hidemyiphone"  # sideloading tools add their own suffix
-UPDATE_CHECK_INTERVAL_S = 900  # re-check every 15 minutes while running
+UPDATE_CHECK_INTERVAL_S = 86400  # re-check once a day while running, besides at every start
 
 
 def data_dir() -> Path:
@@ -1186,6 +1186,7 @@ class Phone:
                         )
                     udid = lockdown.udid
                     info = {
+                        **self.probed.get(udid, {}),
                         "name": lockdown.all_values.get("DeviceName"),
                         "model": lockdown.display_name,
                         "ios": lockdown.product_version,
@@ -1668,6 +1669,12 @@ class Phone:
                     self.wifi.bonjour_instance = full_svc.removesuffix("._apple-mobdev2._tcp.local.")
         self._save_state()
 
+    @staticmethod
+    async def _find_phone_app(lockdown) -> str | None:
+        async with InstallationProxyService(lockdown) as installed:
+            apps = await installed.get_apps("User")
+        return next((a for a in apps if a == PHONE_APP_ID or a.startswith(PHONE_APP_ID + ".")), None)
+
     async def set_up_phone_app(self) -> None:
         """Let hidemyiphone on the phone work without a computer from now on.
 
@@ -1680,9 +1687,7 @@ class Phone:
             try:
                 lockdown = await create_using_usbmux(serial=serial, connection_type="USB", pair_timeout=0)
                 try:
-                    async with InstallationProxyService(lockdown) as installed:
-                        apps = await installed.get_apps("User")
-                    app = next((a for a in apps if a == PHONE_APP_ID or a.startswith(PHONE_APP_ID + ".")), None)
+                    app = await self._find_phone_app(lockdown)
                     if app is None:
                         raise UserError("Install hidemyiphone on your iPhone first, then try again.")
                     if not (self._session_alive() and self.session.transport == "usb"):
@@ -1763,6 +1768,8 @@ class Phone:
                     self._select_udid(lockdown.udid)
                     self.device = info
                     await self._prepare_wifi(lockdown)
+                    with suppress(Exception):  # only decides whether the page offers to set it up
+                        info["phone_app"] = await asyncio.wait_for(self._find_phone_app(lockdown), 5) is not None
                 return info
             finally:
                 await lockdown.close()
@@ -1901,7 +1908,7 @@ def check_for_update(auto_apply: bool = False) -> dict | None:
 
 
 def _auto_apply_update(target_version: str) -> None:
-    # Restarting would drop a live spoof, a timer or a schedule. We check again every 15 minutes.
+    # Restarting would drop a live spoof, a timer or a schedule. We check again tomorrow, or at the next start.
     if phone is not None and phone.needs_running:
         return
     with suppress(Exception):
@@ -2186,6 +2193,8 @@ class Handler(BaseHTTPRequestHandler):
         self.path = self.path.split("?", 1)[0]
         if self.path in ("/", "/index.html"):
             self._send(200, (ASSETS / "index.html").read_bytes(), "text/html; charset=utf-8")
+        elif self.path == "/map.js":
+            self._send(200, (ASSETS / "site" / "map.js").read_bytes(), "text/javascript; charset=utf-8", no_store=True)
         elif self.path == "/api/ping":
             self._send(
                 200,

@@ -70,6 +70,17 @@ class EngineTest(unittest.TestCase):
         self.assertEqual(iphone.tools, "current")
         self.assertEqual(iphone.requests, [])  # setting up doesn't touch the location
 
+    def test_phone_app_is_only_offered_to_people_who_have_it(self):
+        iphone = FakeIPhone()
+        phone = self.start(iphone)
+        self.assertFalse(phone.run(phone.status())["device"]["phone_app"])
+        iphone.unplug()
+        phone.run(phone.status())
+        iphone.apps, iphone.plugged = ["app.hidemyiphone"], True
+        self.assertTrue(phone.run(phone.status())["device"]["phone_app"])
+        phone.run(phone.set(*PARIS))
+        self.assertTrue(phone.run(phone.status())["device"]["phone_app"])  # still known after connecting
+
     def test_phone_app_is_not_set_up_where_it_could_not_work(self):
         iphone = FakeIPhone(tools="old", ios="26.0")
         iphone.apps = ["app.hidemyiphone"]
