@@ -5,6 +5,7 @@ follows the rules iOS does: a held spot survives losing the connection but not a
 session, and freshly loaded developer tools only show up on a new connection.
 """
 
+import asyncio
 import time
 import uuid
 from types import SimpleNamespace
@@ -21,6 +22,8 @@ class FakeIPhone:
         self.wireless = False  # reachable without the cable
         self.locked = False
         self.refuse_hold = False
+        self.lose_replies = 0  # carry out this many commands but lose the connection before answering
+        self.on_command = None  # called when a command arrives
         self.boot_id = str(uuid.uuid4())
         self.held = None  # {"spot": (lat, lon)} or {"points": [...], "speed": m/s, "at": time}
         self.live = None
@@ -148,7 +151,14 @@ class FakeCoreDeviceConnection:
         p = self.phone
         action, input_ = request["CoreDevice.actionIdentifier"].rsplit(".", 1)[1], request["CoreDevice.input"]
         p.requests.append((action, input_))
+        if p.on_command:
+            p.on_command()
+            await asyncio.sleep(0.2)
+        lost, p.lose_replies = p.lose_replies > 0, max(0, p.lose_replies - 1)
         if p.refuse_hold:
+            if lost:
+                p.drop()
+                raise core.ConnectionTerminatedError()
             return {"CoreDevice.error": {"code": 1, "userInfo": {"NSLocalizedDescription": "nope"}}}
         if action == "setsimulatedlocation":
             p.held = {"spot": (input_["latitude"], input_["longitude"])}
@@ -159,6 +169,9 @@ class FakeCoreDeviceConnection:
             p.held = {"points": points, "speed": input_["speed"], "at": time.time()}
         else:
             raise AssertionError(action)
+        if lost:
+            p.drop()
+            raise core.ConnectionTerminatedError()
         return {"CoreDevice.output": {}}
 
 

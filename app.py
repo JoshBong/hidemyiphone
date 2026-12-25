@@ -97,6 +97,8 @@ def _status_summary(phone: core.Phone | None) -> tuple[str, str, bool]:
         return "HideMyiPhone", "Starting…", False
     if phone.stop_requested:
         return "◐ Stopping", "Stops as soon as your iPhone is reachable", True
+    if phone.unsure and phone.want:
+        return "◐ Checking", "Not sure your iPhone got that, retrying", True
     if phone.held:
         spot = phone.position()
         doing = "On a route" if phone.route else "Holding"
@@ -359,7 +361,7 @@ def main() -> None:
     def _quit_app(restore_real: bool = True):
         if quitting.is_set():
             return
-        if restore_real and phone.held:
+        if restore_real and (phone.held or phone.unsure):
             try:
                 phone.run(phone.clear(), timeout=90)
             except Exception:

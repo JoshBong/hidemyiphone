@@ -862,6 +862,7 @@ class Phone:
         self.session: Session | None = None
         self.want: dict | None = None  # where the phone should be (a route's last point while it plays)
         self.held = False  # the phone confirmed it is holding `want` / playing `route` by itself
+        self.unsure = False  # a hold/stop was sent but never answered: the phone may or may not have done it
         self.boot_id: str | None = None
         self.verify_hold = False  # phone came back on the cable: check it didn't restart meanwhile
         self.stop_requested = False  # a held spot must be cleared as soon as the phone can be reached
@@ -905,6 +906,7 @@ class Phone:
             self.wifi = WifiInfo.from_dict(s)
             self.remote_port = s.get("remote_port")
             self.held, self.boot_id = bool(s.get("held")), s.get("boot_id")
+            self.unsure = bool(s.get("unsure"))
             self.stop_requested = bool(s.get("stop_requested"))
             self.route, self.stop_at = s.get("route"), s.get("stop_at")
             self.jobs = list(s.get("jobs") or [])
@@ -918,6 +920,7 @@ class Phone:
                 "udid": self.udid,
                 "device": self.device,
                 "held": self.held,
+                "unsure": self.unsure,
                 "boot_id": self.boot_id,
                 "stop_requested": self.stop_requested,
                 "route": self.route,
@@ -936,7 +939,7 @@ class Phone:
             self.wifi = WifiInfo()
             self.remote_port = None
             self.reach = {"wifi": False, "tailscale": False}
-            if self.held:
+            if self.held or self.unsure:
                 name = (self.device or {}).get("name") or "Your other iPhone"
                 self.notice = f"{name} is still holding its fake spot. Restart it to bring its real location back."
             self._forget_spot()
@@ -945,7 +948,7 @@ class Phone:
 
     def _forget_spot(self) -> None:
         self.want = self.route = self.stop_at = self.boot_id = self.wifi_error = None
-        self.held = self.verify_hold = self.stop_requested = False
+        self.held = self.unsure = self.verify_hold = self.stop_requested = False
         self.fail_count = 0
         self._save_state()
 
@@ -1051,13 +1054,13 @@ class Phone:
             finally:
                 if self._connect_task is task:
                     self._connect_task = None
-        if self.held and session.boot_id and self.boot_id and session.boot_id != self.boot_id:
+        if (self.held or self.unsure) and session.boot_id and self.boot_id and session.boot_id != self.boot_id:
             # The phone restarted since we set this, and a restart ends the simulation.
             if self.route:
                 self.want = self.position()
                 self.route = None
                 self.notice = "Your iPhone restarted, which ended the route. Its last spot was put back."
-            self.held = False
+            self.held = self.unsure = False
             if self.stop_requested:
                 self._forget_spot()
         self.verify_hold = False
@@ -1244,17 +1247,50 @@ class Phone:
 
     # -- commands ----------------------------------------------------------
 
-    async def _command(self, action) -> None:
-        """Run `await action(session)` on the phone, connecting first if needed. Call with the guard held."""
+    async def _send(self, action) -> None:
+        """Run `await action(session)` on the open session.
+
+        A phone that holds spots by itself may carry out a command whose answer gets lost with the connection. So
+        from sending until the answer, on disk too, we don't know what it did, and must not claim we do.
+        """
+        if self.session.held:
+            before, self.unsure, self.boot_id = self.unsure, True, self.session.boot_id
+            self._save_state()
+            try:
+                await asyncio.wait_for(action(self.session), self.SET_TIMEOUT_S)
+            except CoreDeviceError:
+                self.unsure = before  # that is an answer: it refused
+                raise
+        else:
+            await asyncio.wait_for(action(self.session), self.SET_TIMEOUT_S)
+        self.session.last_beat = time.monotonic()
+
+    async def _command(self, action, want: dict | None = None, route: dict | None = None) -> None:
+        """Send a command, connecting first if needed. Call with the guard held.
+
+        If it's left unknown whether the phone took it, remember `want`, so the watchdog keeps sending until sure.
+        """
         try:
-            for attempt in (1, 2):
+            await self._attempt(action)
+        except Exception as e:
+            if self.unsure and want is not None:
+                self.want, self.route, self.held = want, route, False
+                self._save_state()
+                if isinstance(e, UserError):
+                    raise type(e)(f"{e} The phone may have moved anyway, so this keeps trying until it's sure.")
+            raise
+
+    async def _attempt(self, action) -> None:
+        try:
+            attempt = 0
+            while True:
+                attempt += 1
                 if not self._session_alive():
                     await self._teardown()
                     usb = bool(await self._usb_devices())
                     self.session = await self._open_session("usb" if usb or not self.udid else "wifi")
                 try:
-                    await asyncio.wait_for(action(self.session), self.SET_TIMEOUT_S)
-                    self.session.last_beat = time.monotonic()
+                    await self._send(action)
                     self.wifi_error = None
                     self.fail_count = 0
                     return
@@ -1262,10 +1298,11 @@ class Phone:
                     await self._teardown()
                     raise
                 except Exception as e:
-                    if isinstance(e, CoreDeviceError) and self.session is not None and self.session.held:
-                        self.no_hold = True  # the phone understood but refused: use the live service instead
+                    refused = isinstance(e, CoreDeviceError) and self.session is not None and self.session.held
                     await self._teardown()
-                    if attempt == 2:
+                    if refused:
+                        self.no_hold = True  # the phone understood but won't hold it: use the live service instead
+                    elif attempt >= 2:
                         raise
         except asyncio.CancelledError:
             raise UserError("Cancelled.")
@@ -1286,13 +1323,16 @@ class Phone:
         self.want, self.route = spot, route
         self.held, self.boot_id = self.session.held, self.session.boot_id
         self.session.location = None if self.session.held else self.position()
-        self.stop_requested = self.verify_hold = False
+        self.unsure = self.stop_requested = self.verify_hold = False
         self._save_state()
+        if route and not self.held and (self._drive_task is None or self._drive_task.done()):
+            self._drive_task = asyncio.create_task(self._drive(route))
 
     async def _hold(self, lat: float, lon: float) -> None:
+        spot = {"lat": lat, "lon": lon}
         async with await self._guard():
-            await self._command(lambda s: s.sim.set(lat, lon))
-            self._applied({"lat": lat, "lon": lon})
+            await self._command(lambda s: s.sim.set(lat, lon), want=spot)
+            self._applied(spot)
 
     async def set(self, lat: float, lon: float) -> None:
         await self._cancel_task(self._restore_task)
@@ -1313,22 +1353,24 @@ class Phone:
             else:
                 await s.sim.set(*route["points"][0])
 
-        async with await self._guard():
-            await self._command(go)
-            route = {
+        def started() -> dict:
+            return {
                 "id": time.time(), "before_m": 0.0, **route, "distance_m": route_length(route["points"]), "done_m": 0.0,
                 "started_at": time.time(), "paused": False,
             }
-            lat, lon = route["points"][-1]
-            self._applied({"lat": lat, "lon": lon}, route)
-        if not self.held:
-            self._drive_task = asyncio.create_task(self._drive(route))
+
+        lat, lon = route["points"][-1]
+        end = {"lat": lat, "lon": lon}
+        async with await self._guard():
+            await self._command(go, want=end, route=started())
+            self._applied(end, started())
 
     async def _drive(self, route: dict) -> None:
         """Live service only: walk the phone along the route ourselves, once a second."""
-        while self.route is route:
+        while self.route and not self.held:
             await asyncio.sleep(1)
-            if self.route is not route or route["paused"] or not self._session_alive():
+            route = self.route
+            if not route or self.held or route["paused"] or not self._session_alive() or self.session.held:
                 continue
             done = self.route_done_m()
             here, _ = split_route(route["points"], done)
@@ -1361,32 +1403,37 @@ class Phone:
         }
         if action == "pause" or (action == "speed" and old["paused"]):
             # iOS has no pause, so hold the phone where it is by now and keep the rest for later.
+            lat, lon = ahead[-1]
+            end, paused = {"lat": lat, "lon": lon}, {
+                **rest, "distance_m": route_length(ahead), "done_m": 0.0, "paused": True,
+            }
             async with await self._guard():
-                await self._command(lambda s: s.sim.set(*here))
-                lat, lon = ahead[-1]
-                self._applied({"lat": lat, "lon": lon}, {
-                    **rest, "distance_m": route_length(ahead), "done_m": 0.0, "paused": True,
-                })
+                await self._command(lambda s: s.sim.set(*here), want=end, route=paused)
+                self._applied(end, paused)
         else:
             await self._play(rest)
 
     async def clear(self) -> None:
         await self._cancel_task(self._restore_task)
         await self._cancel_task(self._connect_task)
-        if not self.held:
-            # The live service stops by itself without us, so this never has to wait for the phone.
+        if self.held or self.unsure:
+            self.stop_requested = True
+            self._save_state()
+        else:
             self._forget_spot()
-            async with await self._guard():
+        async with await self._guard():
+            # Look again: a move that was under way when Stop was pressed may have reached the phone since.
+            if not (self.held or self.unsure):
+                # The live service stops by itself without us, so this never has to wait for the phone.
                 self._forget_spot()
                 if self._session_alive():
                     with suppress(Exception):
                         await asyncio.wait_for(self.session.sim.clear(), 5)
                 await self._teardown()
-            return
-        self.stop_requested = True
-        self.stop_at = None
-        self._save_state()
-        async with await self._guard():
+                return
+            self.stop_requested = True
+            self.stop_at = None
+            self._save_state()
             try:
                 await self._command(lambda s: s.sim.clear())
             except UserError as e:
@@ -1520,7 +1567,7 @@ class Phone:
                         await self._teardown()
                         self.session = await self._open_session(transport)
                     if self.stop_requested:
-                        await asyncio.wait_for(self.session.sim.clear(), self.SET_TIMEOUT_S)
+                        await self._send(lambda s: s.sim.clear())
                         self._forget_spot()
                         self.notice = "Your iPhone is back to its real location."
                         return
@@ -1532,20 +1579,21 @@ class Phone:
                         _, ahead = split_route(self.route["points"], self.route_done_m())
                         if len(ahead) > 1 and not self.route["paused"]:
                             here = {"lat": ahead[-1][0], "lon": ahead[-1][1]}
-                            await asyncio.wait_for(
-                                self.session.sim.play(ahead, self.route["speed_mps"]), self.SET_TIMEOUT_S
-                            )
+                            speed = self.route["speed_mps"]
+                            await self._send(lambda s: s.sim.play(ahead, speed))
                             self._applied(here, self.route)
                             return
-                    await asyncio.wait_for(self.session.sim.set(here["lat"], here["lon"]), self.SET_TIMEOUT_S)
+                    await self._send(lambda s: s.sim.set(here["lat"], here["lon"]))
                     self._applied(self.want, self.route)
-                    self.session.last_beat = time.monotonic()
                     self.wifi_error = None
                     self.fail_count = 0
                     return
                 except asyncio.CancelledError:
                     await self._teardown()
                     return
+                except CoreDeviceError:
+                    self.no_hold = True
+                    self.wifi_error = "Your iPhone won't hold this by itself. Switching to the live connection."
                 except PasswordRequiredError:
                     locked = True
                     self.wifi_error = "Your iPhone is locked. Unlock it for a few seconds to finish."
@@ -1565,7 +1613,7 @@ class Phone:
                     self.fail_count += 1
                 self.next_try = time.monotonic() + delay
         except asyncio.CancelledError:
-            await self._teardown()
+            pass  # cancelled while waiting for its turn: the open session is some other command's, so leave it alone
         finally:
             self.restoring = False
 
@@ -1704,12 +1752,13 @@ class Phone:
         session = self.session
         alive = session is not None and session.alive and (session.transport == "wifi" or serial is not None)
         live = alive and session.location is not None
-        spoofing = bool(self.want) and (self.held or live)
+        maybe = self.unsure and not live
+        spoofing = bool(self.want) and (self.held or maybe or live)
         if alive:
             connection = session.transport
         elif serial is not None:
             connection = "usb"
-        elif self.want and not self.held and (self.restoring or not self.wifi_error):
+        elif self.want and not self.held and not maybe and (self.restoring or not self.wifi_error):
             connection = "wifi-connecting"
         else:
             connection = "none"
@@ -1732,7 +1781,8 @@ class Phone:
             "driver_missing": driver_missing,
             "wifi_error": self.wifi_error if self.stop_requested or not spoofing else None,
             "spoofing": spoofing,
-            "held": spoofing and self.held,
+            "held": spoofing and (self.held or maybe),
+            "unsure": spoofing and maybe,
             "stop_requested": self.stop_requested,
             "wanted": self.want,
             "location": self.position() if spoofing else None,

@@ -794,7 +794,7 @@ function renderUpdate(s) {
 
 // The pill only claims what was checked: the phone holds the spot itself, or a wireless route just answered.
 function renderPill(s) {
-  const text = s.stop_requested ? '' : s.held ? (s.stop_at || s.jobs?.length ? '✓ Safe to unplug' : '✓ Safe to unplug or quit')
+  const text = s.stop_requested || s.unsure ? '' : s.held ? (s.stop_at || s.jobs?.length ? '✓ Safe to unplug' : '✓ Safe to unplug or quit')
     : !s.plugged_in || !s.spoofing ? ''
     : s.wifi_ready ? 'Wi‑Fi ready · safe to unplug' : s.tailscale_ready ? 'Tailscale ready · safe to unplug' : 'Keep it plugged in';
   $('wifiReady').textContent = text;
@@ -823,10 +823,11 @@ function render(s) {
     gate(lockedMove ? 'locked' : null);
     const via = s.plugged_in ? ' · plugged in' : s.connection === 'wifi' ? (s.via_tailscale ? ' · Tailscale' : ' · Wi‑Fi') : '';
     if (s.stop_requested) setStatus('warn', 'Will stop once your iPhone is reachable');
+    else if (s.unsure) setStatus('warn', 'Not sure your iPhone got that. Retrying…');
     else setStatus('ok', `${s.route && !s.route.paused ? 'Your iPhone is on the move' : 'Held by your iPhone'}${via}`);
     if (s.stop_requested && !inFlight && !$('error').classList.contains('show') && s.wifi_error) showError(s.wifi_error);
     syncRealBtn(true);
-    if (!inFlight) placeMarker(s.location.lat, s.location.lon, s.stop_requested ? 'fake pending' : 'fake');
+    if (!inFlight) placeMarker(s.location.lat, s.location.lon, s.stop_requested || s.unsure ? 'fake pending' : 'fake');
     centerOnce(s.location.lat, s.location.lon);
     renderNow();
     return;

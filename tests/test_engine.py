@@ -4,6 +4,7 @@ import asyncio
 import json
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -164,6 +165,84 @@ class EngineTest(unittest.TestCase):
         iphone.locked = True
         with self.assertRaises(core.Locked):
             phone.run(phone.set(*PARIS))
+
+    # -- commands whose answer never arrives --
+
+    def test_lost_answer_is_not_reported_as_real_location(self):
+        iphone = FakeIPhone()
+        phone = self.start(iphone)
+        iphone.lose_replies = 2
+        with mock.patch.object(core.Phone, "TICK_S", 60):  # hold the watchdog back to see the moment itself
+            time.sleep(0.3)
+            with self.assertRaises(core.UserError):
+                phone.run(phone.set(*PARIS))
+            self.assertEqual(iphone.location(), PARIS)
+            s = self.status(phone)
+            self.assertTrue(s["spoofing"] and s["unsure"])
+            iphone.unplug()
+            with self.assertRaises(core.UserError):
+                phone.run(phone.clear())
+            self.assertTrue(self.status(phone)["stop_requested"])
+        self.quit(phone)
+        iphone.plugged = True
+        phone = self.launch()
+        self.assertTrue(wait_for(lambda: iphone.location() is None))
+
+    def test_lost_answer_resolves_itself(self):
+        iphone = FakeIPhone()
+        phone = self.start(iphone)
+        iphone.lose_replies = 2
+        with self.assertRaises(core.UserError):
+            phone.run(phone.set(*PARIS))
+        self.assertTrue(wait_for(lambda: self.status(phone)["held"] and not self.status(phone)["unsure"]))
+        self.assertEqual(iphone.location(), PARIS)
+
+    def test_stop_pressed_while_a_move_is_under_way(self):
+        iphone = FakeIPhone()
+        phone = self.start(iphone)
+        arrived = threading.Event()
+        iphone.on_command = arrived.set
+        move = threading.Thread(target=lambda: phone.run(phone.set(*PARIS)))
+        move.start()
+        arrived.wait(5)
+        phone.run(phone.clear())
+        move.join()
+        self.assertIsNone(iphone.location())
+        self.assertFalse(self.status(phone)["spoofing"])
+
+    def test_cancelled_background_work_leaves_a_running_command_alone(self):
+        iphone = FakeIPhone()
+        phone = self.start(iphone)
+        arrived = threading.Event()
+        iphone.on_command = arrived.set
+        errors = []
+
+        def move():
+            try:
+                phone.run(phone.set(*PARIS))
+            except Exception as e:
+                errors.append(e)
+
+        async def queue_and_cancel():
+            waiting = asyncio.create_task(phone._restore("usb"))
+            await asyncio.sleep(0.05)
+            waiting.cancel()
+            await asyncio.gather(waiting, return_exceptions=True)
+
+        t = threading.Thread(target=move)
+        t.start()
+        arrived.wait(5)
+        phone.run(queue_and_cancel())
+        t.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(iphone.connections, 1)
+
+    def test_refusal_after_a_lost_answer_still_falls_back(self):
+        iphone = FakeIPhone()
+        iphone.refuse_hold, iphone.lose_replies = True, 1
+        phone = self.start(iphone)
+        phone.run(phone.set(*PARIS))
+        self.assertEqual(iphone.live, PARIS)
 
     # -- developer tools --
 

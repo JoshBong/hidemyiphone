@@ -31,8 +31,15 @@ if ! curl -fSL --progress-bar "$URL" -o "$TMP/$ASSET"; then
 fi
 
 # Close an older running copy cleanly before replacing the bundle (works for updates too).
-osascript -e 'tell application "HideMyiPhone" to quit' 2>/dev/null || true
-sleep 0.5
+# Versions up to 1.0.2 ignore "quit" while faking, so don't rely on it. Your fake spot is saved and comes back.
+if pgrep -x HideMyiPhone >/dev/null 2>&1; then
+  echo "Closing the running copy..."
+  osascript -e 'tell application "HideMyiPhone" to quit' >/dev/null 2>&1 || true
+  i=0
+  while pgrep -x HideMyiPhone >/dev/null 2>&1 && [ $i -lt 20 ]; do sleep 0.5; i=$((i+1)); done
+  pkill -x HideMyiPhone 2>/dev/null || true
+  sleep 0.5
+fi
 
 echo "Installing to ~/Applications/HideMyiPhone.app..."
 mkdir -p "$HOME/Applications"
