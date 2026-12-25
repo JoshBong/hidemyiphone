@@ -30,6 +30,8 @@ class FakeIPhone:
         self.requests = []  # every CoreDevice action the phone received
         self.connections = 0
         self.tunnels = []
+        self.apps = []
+        self.files = {}  # (app, path) -> bytes
 
     def restart(self):
         self.boot_id, self.held, self.live = str(uuid.uuid4()), None, None
@@ -71,6 +73,31 @@ class FakeIPhone:
                 raise AlreadyMountedError()
             phone.tools = "current"
 
+        class Installed:
+            def __init__(self, _):
+                pass
+
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *_):
+                pass
+
+            async def get_apps(self, _):
+                return dict.fromkeys(phone.apps, {})
+
+        class Files(Installed):
+            @classmethod
+            async def create(cls, lockdown, bundle_id, documents_only):
+                files = cls(lockdown)
+                files.app = bundle_id
+                return files
+
+            async def set_file_contents(self, path, data):
+                phone.files[self.app, path] = data
+
+        patch("InstallationProxyService", Installed)
+        patch("HouseArrestService", Files)
         patch("list_devices", list_devices)
         patch("create_using_usbmux", create_using_usbmux)
         patch("auto_mount", auto_mount)
@@ -85,6 +112,7 @@ class FakeLockdown:
         self.phone, self.udid, self.product_version = phone, phone.udid, phone.ios
         self.all_values, self.display_name = {"DeviceName": "Test iPhone"}, "iPhone 16 Pro Max"
         self.wifi_mac_address = "aa:bb:cc:dd:ee:ff"
+        self.pair_record = {"HostID": "this computer"}
 
     async def get_developer_mode_status(self):
         return True

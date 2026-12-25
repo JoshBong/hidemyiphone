@@ -1,0 +1,28 @@
+# XcodeGen makes the Xcode project from this: `xcodegen` in this folder.
+name: HideMyiPhone
+options:
+  deploymentTarget: { iOS: "18.0" }
+targets:
+  HideMyiPhone:
+    type: application
+    platform: iOS
+    sources: [App]
+    settings:
+      # The desktop app finds this app by its id. Installers add a suffix, which is fine.
+      PRODUCT_BUNDLE_IDENTIFIER: app.hidemyiphone
+      SWIFT_VERSION: "5.0"
+      TARGETED_DEVICE_FAMILY: "1"
+      SWIFT_OBJC_BRIDGING_HEADER: $(SRCROOT)/App/core.h
+      LIBRARY_SEARCH_PATHS: $(SRCROOT)/core/target/aarch64-apple-ios/release
+      OTHER_LDFLAGS: -lhidemyiphone_core
+    info:
+      path: build/Info.plist
+      properties:
+        CFBundleDisplayName: hidemyiphone
+        CFBundleShortVersionString: "0.1.0"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # lets the desktop app hand over the pairing file
+        UIFileSharingEnabled: true
+        NSLocationWhenInUseUsageDescription: Shows where your iPhone says it is on the map.
+        NSLocalNetworkUsageDescription: hidemyiphone talks to this iPhone's own location service over Wi-Fi.

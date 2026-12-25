@@ -349,6 +349,7 @@
     <button class="real" id="real" disabled>Back to real location</button>
     <div class="ver-row">
       <span id="verTxt">hidemyiphone</span>
+      <button id="phoneAppBtn" type="button" hidden>Set up iPhone app</button>
       <button id="checkUpdBtn" type="button">Check for updates</button>
     </div>
   </div>
@@ -1058,6 +1059,7 @@ $('tripPause').onclick = async () => {
 let jobsKey = '';
 function renderExtras(s) {
   $('notice').hidden = !s.notice;
+  $('phoneAppBtn').hidden = !s.plugged_in;
   $('noticeText').textContent = s.notice || '';
   $('timerRow').hidden = !s.spoofing || s.stop_requested;
   $('timerText').textContent = s.stop_at ? `Stops ${clock(s.stop_at)}, if this app is open and your iPhone reachable` : 'Auto-stop';
@@ -1082,6 +1084,14 @@ async function act(path, body) {
   if (demo) return;
   try { render(await api(path, body)); } catch (e) { showError(e.message); }
 }
+$('phoneAppBtn').onclick = async () => {
+  const b = $('phoneAppBtn');
+  b.disabled = true;
+  b.textContent = 'Setting up…';
+  await act('/api/phone-app', {});
+  b.disabled = false;
+  b.textContent = 'Set up iPhone app';
+};
 $('noticeOk').onclick = () => act('/api/notice/dismiss', {});
 $('timer').onchange = () => {
   const v = $('timer').value;

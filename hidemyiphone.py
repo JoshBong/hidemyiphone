@@ -69,6 +69,8 @@ from pymobiledevice3.service_connection import ServiceConnection
 from pymobiledevice3.services.amfi import AmfiService
 from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider
 from pymobiledevice3.services.dvt.instruments.location_simulation import LocationSimulation
+from pymobiledevice3.services.house_arrest import HouseArrestService
+from pymobiledevice3.services.installation_proxy import InstallationProxyService
 from pymobiledevice3.services.mobile_image_mounter import auto_mount
 from pymobiledevice3.usbmux import list_devices
 
@@ -84,6 +86,7 @@ VERSION = "1.0.2"
 SITE_URL = "https://hidemyiphone.joshhuang.me"
 VERSION_URL = f"{SITE_URL}/version.json"
 RELEASE_REPO = "JoshBong/hidemyiphone"
+PHONE_APP_ID = "app.hidemyiphone"  # sideloading tools add their own suffix
 UPDATE_CHECK_INTERVAL_S = 900  # re-check every 15 minutes while running
 
 
@@ -1665,6 +1668,36 @@ class Phone:
                     self.wifi.bonjour_instance = full_svc.removesuffix("._apple-mobdev2._tcp.local.")
         self._save_state()
 
+    async def set_up_phone_app(self) -> None:
+        """Let hidemyiphone on the phone work without a computer from now on.
+
+        It needs Apple's developer tools, which connecting installs, and this computer's pairing record.
+        """
+        serial = self._pick_usb_serial(await self._usb_devices())
+        if serial is None:
+            raise UserError("Plug your iPhone in first.")
+        async with await self._guard():
+            try:
+                lockdown = await create_using_usbmux(serial=serial, connection_type="USB", pair_timeout=0)
+                try:
+                    async with InstallationProxyService(lockdown) as installed:
+                        apps = await installed.get_apps("User")
+                    app = next((a for a in apps if a == PHONE_APP_ID or a.startswith(PHONE_APP_ID + ".")), None)
+                    if app is None:
+                        raise UserError("Install hidemyiphone on your iPhone first, then try again.")
+                    if not (self._session_alive() and self.session.transport == "usb"):
+                        await self._teardown()
+                        self.session = await self._open_session("usb")
+                    if not self.session.held:
+                        raise UserError("This iOS version can't hold a location by itself, which the iPhone app needs.")
+                    async with await HouseArrestService.create(lockdown, app, documents_only=True) as files:
+                        await files.set_file_contents("/Documents/pairing.plist", plistlib.dumps(lockdown.pair_record))
+                    self.notice = "Your iPhone app is ready. You can unplug and change your location on the phone itself."
+                finally:
+                    await lockdown.close()
+            except PasswordRequiredError:
+                raise Locked("Unlock your iPhone, then try again.")
+
     async def _check_wireless(self, udid: str) -> None:
         """While on the cable, set up RemotePairing and find out which wireless routes really work right now."""
         try:
@@ -2222,6 +2255,8 @@ class Handler(BaseHTTPRequestHandler):
             self._api(lambda: phone.loop.call_soon_threadsafe(phone.delete_job, job_id))
         elif self.path == "/api/recents/clear":
             self._send(200, edit_recents(clear=True), no_store=True)
+        elif self.path == "/api/phone-app":
+            self._api(lambda: phone.run(phone.set_up_phone_app()))
         elif self.path == "/api/notice/dismiss":
             phone.notice = None
             self._api(lambda: None)

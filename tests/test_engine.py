@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import plistlib
 import sys
 import tempfile
 import threading
@@ -56,6 +57,27 @@ class EngineTest(unittest.TestCase):
         phone = core.phone = core.Phone()
         self.addCleanup(self.quit, phone)
         return phone
+
+    def test_phone_app_gets_the_pairing_and_the_tools(self):
+        iphone = FakeIPhone(tools=None)
+        phone = self.start(iphone)
+        with self.assertRaisesRegex(core.UserError, "Install hidemyiphone"):
+            phone.run(phone.set_up_phone_app())
+        iphone.apps = ["com.example.other", "app.hidemyiphone.TEAM123"]
+        phone.run(phone.set_up_phone_app())
+        record = iphone.files["app.hidemyiphone.TEAM123", "/Documents/pairing.plist"]
+        self.assertEqual(plistlib.loads(record), {"HostID": "this computer"})
+        self.assertEqual(iphone.tools, "current")
+        self.assertEqual(iphone.requests, [])  # setting up doesn't touch the location
+
+    def test_phone_app_is_not_set_up_where_it_could_not_work(self):
+        iphone = FakeIPhone(tools="old", ios="26.0")
+        iphone.apps = ["app.hidemyiphone"]
+        phone = self.start(iphone)
+        phone.no_hold = True
+        with self.assertRaisesRegex(core.UserError, "can't hold a location"):
+            phone.run(phone.set_up_phone_app())
+        self.assertEqual(iphone.files, {})
 
     def quit(self, phone):
         """The program exits without cleaning up."""

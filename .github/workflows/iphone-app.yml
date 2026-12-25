@@ -1,0 +1,44 @@
+name: iPhone App
+
+on:
+  push:
+    branches: [iphone-app]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Test and build the core
+        run: |
+          rustup target add aarch64-apple-ios
+          cargo test --manifest-path core/Cargo.toml
+          IPHONEOS_DEPLOYMENT_TARGET=18.0 cargo build --release --target aarch64-apple-ios --manifest-path core/Cargo.toml
+
+      - name: Build the app
+        run: |
+          brew install xcodegen
+          xcodegen
+          xcodebuild -project HideMyiPhone.xcodeproj -target HideMyiPhone -configuration Release -sdk iphoneos \
+            CODE_SIGNING_ALLOWED=NO SYMROOT="$PWD/build"
+
+      # Not signed: whoever installs it signs it with their own Apple ID.
+      - name: Pack it
+        run: |
+          mkdir -p build/Payload
+          cp -R build/Release-iphoneos/HideMyiPhone.app build/Payload/
+          cd build && zip -qry hidemyiphone.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hidemyiphone-ipa
+          path: ios/build/hidemyiphone.ipa
