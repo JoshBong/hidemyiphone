@@ -82,7 +82,7 @@ if getattr(sys, "frozen", False) and sys.platform == "darwin":
 HERE = Path(__file__).parent
 ASSETS = Path(getattr(sys, "_MEIPASS", HERE))
 HOST, PORT = "127.0.0.1", 8000
-VERSION = "1.0.2"
+VERSION = "1.0.3"
 SITE_URL = "https://hidemyiphone.joshhuang.me"
 VERSION_URL = f"{SITE_URL}/version.json"
 RELEASE_REPO = "JoshBong/hidemyiphone"

@@ -2,7 +2,7 @@ name: iPhone App
 
 on:
   push:
-    branches: [iphone-app]
+    branches: [main, iphone-app]
   workflow_dispatch:
 
 permissions:
