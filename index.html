@@ -380,7 +380,13 @@ if (!window.maplibregl) {
 }
 
 try {
-  startMap({ center: [0, 30], zoom: 2.2 });
+  startMap({
+    center: [0, 30], zoom: 2.2,
+    attributionControl: {
+      compact: innerWidth <= 520,
+      customAttribution: 'Places: <a href="https://www.geonames.org">GeoNames</a>, <a href="https://audiala.com">data by Audiala</a>',
+    },
+  });
 } catch (e) {
   noMap('Can’t draw the map', 'The map needs your graphics card. Turn on hardware acceleration in your browser’s settings, then reload this page.');
   throw e;
@@ -928,6 +934,20 @@ function drawStops() {
 }
 $('stopsClear').onclick = () => { stops = []; drawStops(); };
 
+// Routes are worked out on this computer, in the background so the map stays smooth. If that fails, the program asks a
+// public server instead.
+let router = null;
+function findRoute(stops, mode) {
+  router?.terminate();
+  const worker = router = new Worker('router.js');
+  return new Promise((done, fail) => {
+    worker.onmessage = ({ data }) => data.points ? done(data.points) : fail(new Error(data.error));
+    worker.onerror = () => fail(new Error('the router stopped'));
+    setTimeout(() => fail(new Error('took too long')), 40000);
+    worker.postMessage({ stops, mode });
+  }).finally(() => worker.terminate());
+}
+
 async function makePlan() {
   const seq = ++planSeq;
   plan = null;
@@ -937,7 +957,9 @@ async function makePlan() {
   if ($('planText').hidden || demo) return;
   $('planText').textContent = 'Finding a route…';
   try {
-    const p = await api('/api/route/plan', { stops: stops.map(s => [s.lat, s.lon]), mode }, 20000);
+    const spots = stops.map(s => [s.lat, s.lon]), points = await findRoute(spots, mode).catch(e => console.warn('hidemyiphone route:', e.message));
+    if (seq !== planSeq) return;
+    const p = await api('/api/route/plan', { stops: spots, mode, points }, 20000);
     if (seq !== planSeq) return;
     plan = p;
     if (!$('speed').value) $('speed').value = Math.round(p.speed_kmh * PER_KM);
@@ -1192,28 +1214,79 @@ async function search(text) {
     return;
   }
   if (text.length < 2) { box.textContent = ''; firstHit = null; return; }
+  const hits = await searchBuiltIn(text);
+  if (seq !== searchSeq) return;
+  const everywhere = () => searchOnline(text);
+  showHits(box, hits.slice(0, 5));
+  box.appendChild(row(`Search everywhere for “${text}”`, 'Addresses, shops and smaller places', everywhere));
+  if (!hits[0]?.sure) firstHit = everywhere;
+}
+
+function showHits(box, hits) {
+  box.textContent = '';
+  firstHit = null;
+  for (const { name, where, lat, lon } of hits) {
+    const pick = () => { box.textContent = ''; $('q').value = ''; firstHit = null; go(lat, lon, name); };
+    firstHit ??= pick;
+    box.appendChild(row(name, where, pick));
+  }
+}
+
+// 200,000 cities, landmarks and airports come with the app (packaging/places.py), most famous first. Looking through
+// those takes no server, so the public one is only asked when you choose to search everywhere.
+const plain = s => (/[^\x00-\x7f]/.test(s) ? s.normalize('NFD').replace(/\p{M}/gu, '') : s).toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+let placeList = null;
+const loadPlaceList = () => placeList ??= fetch('/places.tsv').then(async r => {
+  if (!r.ok) throw new Error('no place list');
+  const [head, ...lines] = (await r.text()).split('\n'), { states } = JSON.parse(head), list = [];
+  const countries = new Intl.DisplayNames(['en'], { type: 'region' }), country = {};
+  for (const line of lines) {
+    const [name, region, lat, lon] = line.split('\t'), code = region.slice(-2), local = region.slice(0, -4);
+    country[code] ??= code && countries.of(code);  // some, like the Titanic, are in none
+    const where = (local ? `${states[local] ?? local}, ` : '') + country[code];
+    list.push({ name, where, lat: +lat, lon: +lon, key: plain(name), all: ` ${plain(`${name} ${region} ${where}`)}` });
+    if (list.length % 10000 === 0) await new Promise(r => setTimeout(r));  // keep typing smooth meanwhile
+  }
+  return list;
+}).catch(e => { console.warn('hidemyiphone places:', e.message); placeList = null; return []; });
+$('q').addEventListener('focus', loadPlaceList);
+
+async function searchBuiltIn(text) {
+  const wanted = plain(text), words = wanted.split(' ').map(w => ` ${w}`), c = map.getCenter(), hits = [];
+  if (!wanted) return [];
+  (await loadPlaceList()).forEach((place, i) => {
+    if (!words.every(w => place.all.includes(w))) return;
+    // Lower is better: famous, close to what's on screen, and called exactly that.
+    const away = Math.hypot(place.lat - c.lat, (place.lon - c.lng) * Math.cos(c.lat * Math.PI / 180));
+    const exact = place.key === wanted, starts = place.key.startsWith(wanted);
+    hits.push({ ...place, rank: Math.log10(i + 10) + Math.log10(1 + away) - (exact ? 2 : starts ? 1 : 0), sure: exact || starts && i < 3000 });
+  });
+  return hits.sort((a, b) => a.rank - b.rank);
+}
+
+const searched = new Map();  // so the same search isn't sent twice
+async function searchOnline(text) {
+  const box = $('results'), seq = ++searchSeq;
   box.textContent = 'Searching…';
+  firstHit = null;
   try {
-    const c = map.getCenter();  // bias toward what's on screen
-    const r = await fetch(`https://photon.komoot.io/api/?limit=6&lat=${c.lat}&lon=${c.lng}&q=${encodeURIComponent(text)}`, {
-      signal: AbortSignal.timeout(8000),
-    });
-    if (!r.ok) throw new Error('Search failed');
-    const { features = [] } = await r.json();
-    if (seq !== searchSeq) return;  // a newer search already started
-    box.textContent = features.length ? '' : 'No matches.';
-    firstHit = null;
-    for (const f of features) {
-      const p = f.properties, [lon, lat] = f.geometry.coordinates;
-      const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || 'Pinned place';
-      const where = [p.city !== name && p.city, p.state, p.country].filter(Boolean).join(', ');
-      const pick = () => { box.textContent = ''; $('q').value = ''; firstHit = null; go(lat, lon, name); };
-      firstHit ??= pick;
-      box.appendChild(row(name, where, pick));
+    if (!searched.has(text)) {
+      const c = map.getCenter();  // bias toward what's on screen
+      const r = await fetch(`https://photon.komoot.io/api/?limit=6&lat=${c.lat}&lon=${c.lng}&q=${encodeURIComponent(text)}`, {
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!r.ok) throw new Error('Search failed');
+      searched.set(text, (await r.json()).features.map(({ properties: p, geometry: { coordinates: [lon, lat] } }) => {
+        const name = p.name || [p.housenumber, p.street].filter(Boolean).join(' ') || p.city || 'Pinned place';
+        return { name, where: [p.city !== name && p.city, p.state, p.country].filter(Boolean).join(', '), lat, lon };
+      }));
     }
+    if (seq !== searchSeq) return;  // a newer search already started
+    showHits(box, searched.get(text));
+    if (!firstHit) box.textContent = 'No matches.';
   } catch { if (seq === searchSeq) box.textContent = 'Search failed. Check your internet.'; }
 }
-$('q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => search($('q').value.trim()), 300); });
+$('q').addEventListener('input', () => { clearTimeout(searchTimer); searchTimer = setTimeout(() => search($('q').value.trim()), 80); });
 $('q').addEventListener('keydown', e => {
   if (e.key === 'Enter') { clearTimeout(searchTimer); firstHit ? firstHit() : search($('q').value.trim()); }
   if (e.key === 'Escape') { $('q').value = ''; $('results').textContent = ''; firstHit = null; }

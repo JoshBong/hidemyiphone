@@ -7,6 +7,7 @@ phone) brings the real location back. Older phones need this program to stay con
 """
 
 import asyncio
+import gzip
 import ipaddress
 import json
 import math
@@ -106,7 +107,7 @@ def data_dir() -> Path:
 
 MAX_PLACES = 100
 MAX_RECENTS = 12
-MAX_BODY_BYTES = 65536
+MAX_BODY_BYTES = 1 << 20  # a long route's points are the biggest thing the page sends
 # The same page is also served from this website; when opened there it calls this program on localhost.
 # Only these exact addresses may do that. Every other site is still refused.
 WEBSITE_ORIGINS = {"https://hidemyiphone.joshhuang.me"}
@@ -661,8 +662,11 @@ def split_route(points: list, done_m: float) -> tuple[list, list]:
 
 
 def plan_route(stops: list, mode: str) -> dict:
-    """Follow real roads between stops (OpenStreetMap data, free, no key); straight lines if there are none."""
-    network, usual_kmh = ROUTE_MODES[mode]
+    """Ask a public server for a route along real roads; straight lines if there is none.
+
+    Only the backup: normally the page works out the route itself (router.js) and sends it along.
+    """
+    network = ROUTE_MODES[mode][0]
     coords = ";".join(f"{lon:.6f},{lat:.6f}" for lat, lon in stops)
     # Full street detail for anything local; a simplified line is plenty for a cross-country drive.
     detail = "full" if route_length(stops) < 300_000 else "simplified"
@@ -680,8 +684,14 @@ def plan_route(stops: list, mode: str) -> dict:
             points, on_roads = line, True
     except Exception:
         pass
+    return make_plan(points, mode, on_roads)
+
+
+def make_plan(points: list, mode: str, on_roads: bool) -> dict:
     points = thin_route(points)
-    return {"points": points, "distance_m": route_length(points), "on_roads": on_roads, "speed_kmh": usual_kmh}
+    return {
+        "points": points, "distance_m": route_length(points), "on_roads": on_roads, "speed_kmh": ROUTE_MODES[mode][1],
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -2087,8 +2097,12 @@ def get_plan(body: dict) -> dict:
     stops = [list(_coords(*stop)) for stop in body["stops"]]
     if not 2 <= len(stops) <= MAX_STOPS:
         raise UserError(f"A route needs 2 to {MAX_STOPS} stops.")
-    if last_plan is None or last_plan[:2] != (stops, mode):
-        plan = plan_route(stops, mode)
+    points = body.get("points")
+    if points or last_plan is None or last_plan[:2] != (stops, mode):
+        if points:
+            plan = make_plan([list(_coords(*p)) for p in points], mode, on_roads=True)
+        else:
+            plan = plan_route(stops, mode)
         if plan["distance_m"] < 1:
             raise UserError("Those stops are in the same place.")
         last_plan = (stops, mode, plan)
@@ -2193,8 +2207,11 @@ class Handler(BaseHTTPRequestHandler):
         self.path = self.path.split("?", 1)[0]
         if self.path in ("/", "/index.html"):
             self._send(200, (ASSETS / "index.html").read_bytes(), "text/html; charset=utf-8")
-        elif self.path == "/map.js":
-            self._send(200, (ASSETS / "site" / "map.js").read_bytes(), "text/javascript; charset=utf-8", no_store=True)
+        elif self.path in ("/map.js", "/router.js"):
+            script = ASSETS / ("site/map.js" if self.path == "/map.js" else "router.js")
+            self._send(200, script.read_bytes(), "text/javascript; charset=utf-8", no_store=True)
+        elif self.path == "/places.tsv":
+            self._send(200, gzip.decompress((ASSETS / "places.tsv.gz").read_bytes()), "text/plain; charset=utf-8")
         elif self.path == "/api/ping":
             self._send(
                 200,

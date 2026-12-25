@@ -139,6 +139,8 @@ def main() -> None:
         "--windowed",
         f"--icon={icon_path}",
         f"--add-data={ROOT / 'index.html'}{sep}.",
+        f"--add-data={ROOT / 'router.js'}{sep}.",
+        f"--add-data={ROOT / 'places.tsv.gz'}{sep}.",
         f"--add-data={ROOT / 'site' / 'map.js'}{sep}site",
         "--collect-data=pymobiledevice3",
         "--collect-data=certifi",

@@ -119,13 +119,17 @@ your Mac.
   other apps may not.
 - The page only works from this computer, plus any address you add with `HIDEMYIPHONE_HOSTS`. Requests from other
   websites are refused.
-- Maps, search and routes come from free OpenStreetMap services (OpenFreeMap, Photon, FOSSGIS), so the computer needs to
-  be online, and those services see the places you look up. Your spots aren't sent anywhere else.
+- The map comes from OpenFreeMap, so the computer needs to be online. Searching 200,000 cities, landmarks and airports and
+  working out routes both happen on your computer. Two public servers are only the backup: Photon when you choose to
+  search everywhere, and FOSSGIS for routes too long to work out here. Those see what you look up; nobody else does.
 - Only use this on your own iPhone, and not to mislead people who rely on knowing where you are.
 
 ## Development
 
 `python -m unittest discover tests` runs the engine against a pretend iPhone, no hardware needed.
+
+`packaging/places.py` rebuilds the list of places (`places.tsv.gz`) from [GeoNames](https://www.geonames.org) (CC BY 4.0),
+[Audiala](https://audiala.com) (CC BY 4.0, data by Audiala), Detourmap (CC0) and OurAirports (public domain).
 
 Thanks to [changemylocation](https://github.com/meekwilliam/changemylocation), whose code showed how to have the phone
 hold a location by itself.

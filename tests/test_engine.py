@@ -459,6 +459,16 @@ class EngineTest(unittest.TestCase):
         self.assertLessEqual(len(thinned), core.MAX_ROUTE_POINTS)
         self.assertEqual((thinned[0], thinned[-1]), (long[0], long[-1]))
 
+    def test_route_worked_out_by_the_page_is_used_and_kept(self):
+        stops, points = [list(PARIS), list(NYC)], [list(PARIS), [45.0, -30.0], list(NYC)]
+        with mock.patch.object(core.urllib.request, "urlopen", side_effect=AssertionError("asked a server")):
+            plan = core.get_plan({"stops": stops, "mode": "walk", "points": points})
+            self.assertIs(core.get_plan({"stops": stops, "mode": "walk"}), plan)  # as when starting it
+        self.assertTrue(plan["on_roads"])
+        self.assertEqual(len(plan["points"]), 3)
+        with self.assertRaises(core.UserError):
+            core.get_plan({"stops": stops, "mode": "walk", "points": [[91, 0], [0, 0]]})
+
     def test_no_road_route_falls_back_to_straight_line(self):
         with mock.patch.object(core.urllib.request, "urlopen", side_effect=OSError):
             plan = core.plan_route([list(PARIS), list(NYC)], "walk")
